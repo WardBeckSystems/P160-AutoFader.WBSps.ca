@@ -14,7 +14,7 @@ import { esc, rxPick } from './kit';
 export const MODES: Mode[] = ['log', 'cross', 'v'];
 /** The FADE TIME knob: CUT (10 ms) … 2 s on a log travel. Why: index.ts turns it and shows its value. */
 export const FADE_TIME: PanelKnob = {
-  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 60], d: 11, min: 0.01, max: 2, log: true, step: 0.01, unit: 's',
+  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], d: 11, min: 0.01, max: 2, log: true, step: 0.01, unit: 's',
   scale: [[0.01, 'CUT'], [0.14, '.1'], [1, '1'], [2, '2SEC']], fmt: (v) => (v <= 0.011 ? 'CUT' : v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`),
 };
 
@@ -24,31 +24,37 @@ export const FADE_TIME: PanelKnob = {
  * The face of the POD16 stands upright in a 3U module. The POD16 is a 1.6 in high POD panel: its keys, lamps and
  * trim go left to right there, and top to bottom here. Why: the keys copy the keys of the POD16.
  */
-const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', lamp: string, value?: number, led: 'red' | 'amber' = 'red'): Panel['items'] => [
-  { kind: 'push', key, label, at: [9, y], d: 8, colour, value },
+const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', lamp: string, value?: number, led: 'red' | 'amber' = 'red', d = 8): Panel['items'] => [
+  { kind: 'push', key, label, at: [9, y], d, colour, value },
   { kind: 'text', at: [22, y], s: label, size: 2.3 },
   { kind: 'led', label, at: [34, y], colour: led, meter: lamp },
 ];
-/** The POD16 panel. */
+/**
+ * The POD16 panel, top to bottom (user, 2026-12-13: "stack these on top, larger dots push everything down", "manual
+ * should be TALK like a big button"): what INPUT 1 and INPUT 2 receive, one red screen each across the module; MANUAL,
+ * one big key with its lamp; the transition keys; FADE TIME; DUCK; the INPUT lamps and keys.
+ */
 const POD16_PANEL: Panel = {
   w: 40.64, top: 128, bottom: 4,
   items: [
-    ...keyRow('manual', 'MANUAL', 120, 'white', 'manual'),
-    { kind: 'text', at: [20.3, 111], s: 'TRANSITION', size: 2 },
-    ...keyRow('mode', 'LOG', 104, 'black', 'log', 0),
-    ...keyRow('mode', 'CROSS', 93, 'black', 'cross', 1),
-    ...keyRow('mode', 'V', 82, 'black', 'v', 2),
+    // INPUT 1 / 2: what each receives, on a red selector (user, 2026-12-06: "actually they should be red selectors"),
+    // stacked at the top, the full width
+    { kind: 'html', key: 'in1', at: [20.3, 121], w: 36 },
+    { kind: 'html', key: 'in2', at: [20.3, 107.5], w: 36 },
+    { kind: 'push', key: 'manual', label: 'MANUAL', at: [14, 91], d: 13, colour: 'white' },
+    { kind: 'led', label: 'MANUAL', at: [32, 94], colour: 'red', meter: 'manual' },
+    { kind: 'text', at: [32, 87.5], s: 'MANUAL', size: 2.3 },
+    { kind: 'text', at: [20.3, 81.5], s: 'TRANSITION', size: 2 },
+    ...keyRow('mode', 'LOG', 75, 'black', 'log', 0, 'red', 7),
+    ...keyRow('mode', 'CROSS', 67, 'black', 'cross', 1, 'red', 7),
+    ...keyRow('mode', 'V', 59, 'black', 'v', 2, 'red', 7),
     FADE_TIME,
-    { kind: 'text', at: [20.3, 47.5], s: 'FADE TIME', size: 2.2 },
-    ...keyRow('duck', 'DUCK', 37, 'white', 'duck', undefined, 'amber'),
-    { kind: 'led', label: 'INPUT 1 up', at: [10, 25], colour: 'red', meter: 'in1' },
-    { kind: 'led', label: 'INPUT 2 up', at: [30.6, 25], colour: 'red', meter: 'in2' },
-    { kind: 'push', key: 'select', label: 'INPUT 1', at: [10, 15], d: 9, colour: 'red', value: 1 },
-    { kind: 'push', key: 'select', label: 'INPUT 2', at: [30.6, 15], d: 9, colour: 'red', value: 2 },
-    // INPUT 1 / 2: what each receives, on a red selector where the legend was (user, 2026-12-06: "actually they should
-    // be red selectors").
-    { kind: 'html', key: 'in1', at: [10, 6.8], w: 19 },
-    { kind: 'html', key: 'in2', at: [30.6, 6.8], w: 19 },
+    { kind: 'text', at: [20.3, 33.5], s: 'FADE TIME', size: 2.2 },
+    ...keyRow('duck', 'DUCK', 25.5, 'white', 'duck', undefined, 'amber'),
+    { kind: 'led', label: 'INPUT 1 up', at: [10, 18.5], colour: 'red', meter: 'in1' },
+    { kind: 'led', label: 'INPUT 2 up', at: [30.6, 18.5], colour: 'red', meter: 'in2' },
+    { kind: 'push', key: 'select', label: 'INPUT 1', at: [10, 9.5], d: 9, colour: 'red', value: 1 },
+    { kind: 'push', key: 'select', label: 'INPUT 2', at: [30.6, 9.5], d: 9, colour: 'red', value: 2 },
   ],
 };
 
@@ -66,7 +72,7 @@ export function pod16Html(id: string): string {
       <div class="ir-tx${p.error ? ' ir-tx-err' : ''}" title="${esc(p.error || (p.out_flow ? `transmits ${p.out_flow}` : ''))}">${esc(p.error || p.out_label || '')}</div>
     </div>${rxScrew(id, said, !!p.error)}
     <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${esc(`AutoFader${n ? ` #${n}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
-      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>AutoFader</span></div>
+      <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Stereo Fader</div>
       <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, s, { in1: pick('in1'), in2: pick('in2') })}</div>
     </section></div>`;
