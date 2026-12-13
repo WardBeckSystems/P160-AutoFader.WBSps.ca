@@ -10,13 +10,15 @@
 /* the fader: as long as the module allows, the M470F's P&G slot and cap (css/components/pg-fader.css; user, 2026-12-07:
    "these faders should be the same"), centred, 2 / 1 at its ends and a tick every tenth both sides */
 .p160-fader-grp { flex: 1 1 0; min-height: 0; display: flex; align-items: stretch; justify-content: center; padding: 6px 0; }
-.pgf.p160-pg { --slot-x: 50%; width: 100%; height: 100%; }
+.p160-fader-grp { gap: 2px; }
+/* two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one then the other"), the number below each */
+.p160-fader-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+.p160-fader-no { flex: 0 0 auto; text-align: center; font-size: 22px; font-weight: 700; color: var(--wbs-ink, #d6d6d6); line-height: 1.1; }
+.pgf.p160-pg { --slot-x: 50%; width: 100%; flex: 1 1 0; min-height: 0; height: auto; }
 .p160-ticks { position: absolute; top: calc(var(--cap-h) / 2); bottom: calc(var(--cap-h) / 2); left: var(--slot-x); width: 0; pointer-events: none; }
-.p160-ticks > i { position: absolute; top: calc((1 - var(--at)) * 100%); left: -15px; width: 30px; height: 1.5px; transform: translateY(-50%);
-  background: linear-gradient(90deg, var(--wbs-ink, #d6d6d6) 0 8px, transparent 8px 22px, var(--wbs-ink, #d6d6d6) 22px); }
-.p160-ticks > i.p160-tick-long { left: -22px; width: 44px; background: linear-gradient(90deg, var(--wbs-ink, #d6d6d6) 0 15px, transparent 15px 29px, var(--wbs-ink, #d6d6d6) 29px); }
-.p160-pg .pgf-scale { width: calc(50% - var(--cap-w) / 2 - 8px); }
-.p160-pg .pgf-scale > b { font-size: 22px; font-weight: 700; }
+.p160-ticks > i { position: absolute; top: calc((1 - var(--at)) * 100%); left: -13px; width: 26px; height: 1.5px; transform: translateY(-50%);
+  background: linear-gradient(90deg, var(--wbs-ink, #d6d6d6) 0 6px, transparent 6px 20px, var(--wbs-ink, #d6d6d6) 20px); }
+.p160-ticks > i.p160-tick-long { left: -20px; width: 40px; background: linear-gradient(90deg, var(--wbs-ink, #d6d6d6) 0 13px, transparent 13px 27px, var(--wbs-ink, #d6d6d6) 27px); }
 /* the DUCKER under the fader (user, 2026-12-04: "ducker input"): its picker over the bars, lit while it interrupts */
 .p160-duck-rx { display: flex; flex-direction: column; }
 .p160-duck-rx .ir-mon.p160-mon { flex: 1 1 0; min-height: 0; height: auto; }

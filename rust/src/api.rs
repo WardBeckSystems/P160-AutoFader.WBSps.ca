@@ -83,6 +83,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
             g.select = s;
             g.duck = false;
             g.fader = None;
+            g.hands = None;
         }
         if let Some(dk) = d.get("duck") {
             if !g.manual {
@@ -90,6 +91,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
             }
             g.duck = wbs_pyshim::truthy(dk);
             g.fader = None;
+            g.hands = None;
         }
         if let Some(f) = d.get("fader") {
             g.fader = if f.is_null() { None } else { Some(f.as_f64().ok_or("fader must be 0 … 1 or null")?.clamp(0.0, 1.0)) };
@@ -98,6 +100,23 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
                 g.select = if f > 0.5 { 2 } else { 1 };
                 g.duck = false;
             }
+            g.hands = None;
+        }
+        // The two faders of the side module: INPUT 1, then INPUT 2. A hand on one takes both, from where they are.
+        for (k, key) in ["fader1", "fader2"].into_iter().enumerate() {
+            let Some(f) = d.get(key) else { continue };
+            if f.is_null() {
+                g.hands = None;
+                continue;
+            }
+            let f = f.as_f64().ok_or(format!("{key} must be 0 … 1 or null"))?.clamp(0.0, 1.0);
+            let mut h = g.hands.unwrap_or(g.a);
+            h[k] = f;
+            g.hands = Some(h);
+            g.fader = None;
+            g.duck = false;
+            // The INPUT key that is on is the input that is higher.
+            g.select = if h[1] > h[0] { 2 } else { 1 };
         }
     }
     let mut restart = false;

@@ -20,13 +20,14 @@
 //!               on one thing"). While it has signal (peaks over KEY_DB, held for KEY_HOLD_S after), the program on
 //!               air goes half way down the law of the mode (LOG / V −24 dB, CROSS −6 dB), and the interrupt is heard
 //!               on top. It goes down in CUT (10 ms) and comes back up in the FADE TIME.
-//!   FADER       The side module (user, 2026-12-04: "a side module that is just a fader"): one long fader, INPUT 1 at
-//!               the bottom, INPUT 2 at the top, on the law of the mode. A move takes the fade by hand. An INPUT key
-//!               or DUCK gives it back to the POD16.
+//!   FADER       The side module: two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one
+//!               then the other"), each 0 (off) … 1 (unity) on the law of the mode. A move of either takes both by
+//!               hand (fader1 / fader2); an INPUT key or DUCK gives them back to the POD16. The older one-fader
+//!               cross fade (fader: 0 INPUT 1 … 1 INPUT 2) still works through the API.
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool, fader?: 0…1|null, time_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool, fader?: 0…1|null, fader1?: 0…1|null, fader2?: 0…1|null, time_s?}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
@@ -74,8 +75,11 @@ struct Pod {
     key_peak: Vec<f32>,
     /// The gain of the program under the interrupt (1: not lowered).
     key_g: f64,
-    /// The side fader while a hand is on it (0: INPUT 1 … 1: INPUT 2).
+    /// The side fader while a hand is on it (0: INPUT 1 … 1: INPUT 2). Kept for the API; the face has two faders now.
     fader: Option<f64>,
+    /// The two faders of the side module while a hand has them: INPUT 1, then INPUT 2, each 0 (off) … 1 (unity).
+    /// Why: user, 2026-12-13: "these need two faders... one then the other".
+    hands: Option<[f64; 2]>,
     time_s: f64,
     /// The fader of each input, 0 … 1.
     a: [f64; 2],
@@ -106,6 +110,7 @@ impl Pod {
             key_peak: Vec::new(),
             key_g: 1.0,
             fader: None,
+            hands: None,
             time_s: 1.0,
             a: [1.0, 0.0],
             channels: 0,
@@ -127,7 +132,7 @@ impl Pod {
         json!({
             "id": id, "in1": self.inputs[0], "in2": self.inputs[1], "in1_label": self.labels[0], "in2_label": self.labels[1],
             "mode": self.mode.name(), "manual": self.manual, "select": self.select, "duck": self.duck,
-            "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": db(&self.key_peak), "fader": self.fader, "time_s": self.time_s,
+            "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": db(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_s,
             "faders": self.a.map(|a| (a * 1000.0).round() / 1000.0), "fading": (0..2).any(|k| (self.a[k] - self.target()[k]).abs() > 1e-6),
             "gain_db": gain_db,
             "channels": self.channels, "rate": self.rate,
@@ -139,6 +144,9 @@ impl Pod {
     /// Gives the targets of the two faders: from the side fader while a hand is on it, else from the INPUT keys and
     /// DUCK. Why: the worker fades towards these targets.
     fn target(&self) -> [f64; 2] {
+        if let Some(h) = self.hands {
+            return h;
+        }
         match self.fader {
             Some(f) => fader_targets(self.mode, f),
             None => targets(self.select, self.duck),

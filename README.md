@@ -34,7 +34,7 @@ FADER (the side module):
 
 | Control | What it does |
 |---|---|
-| Fader | One long fader: INPUT 1 at the bottom, INPUT 2 at the top, on the law of the POD16. The cap follows the fade. A hand on it takes the fade (a full throw in max. 10 ms). An INPUT key, DUCK or a double-click gives it back. |
+| Faders 1 · 2 | Two faders, INPUT 1 then INPUT 2: off at the bottom, unity at the top, on the law of the POD16. The caps follow the fade. A hand on either takes both (a full throw in max. 10 ms): bring one down, then the other up. An INPUT key, DUCK or a double-click gives them back. |
 | DUCKER | A third receiver: an interrupt, heard on top of the program. While it has signal (peaks over −40 dBFS, held 0.5 s), the program on air goes half way down its law: down in CUT, back up in the FADE TIME. The DUCKER glows. |
 | Bars | One bar for each channel: INPUT 1, INPUT 2, OUTPUT. |
 | Masking tape | A name for the POD16 (this browser keeps it). Click it to write, colour or draw on it. |
@@ -46,15 +46,15 @@ the Tap, the modules are dim. The rack polls and draws only while it shows.
 
 ```
 GET  /api/pods   {pods: {<id>: {id, in1, in2, in1_label, in2_label, mode, manual, select, duck, duck_in, duck_in_label,
-                  keyed, duck_in_dbfs, fader, time_s, faders, fading, gain_db, channels, rate, out_flow, out_label,
+                  keyed, duck_in_dbfs, fader, hands, time_s, faders, fading, gain_db, channels, rate, out_flow, out_label,
                   in1_dbfs, in2_dbfs, out_dbfs, error}}, time_range, modes, max_channels}
 POST /api/pods   {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool,
-                  fader?: 0…1|null, time_s?}
+                  fader?: 0…1|null, fader1?: 0…1|null, fader2?: 0…1|null, time_s?}
 ```
 
 The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in `pods.json` next to its log. The registry parameters
 (IS-07, IS-12, the API card, LOGIC) are `pods/<n>/mode`, `manual`, `input`, `input/1`, `input/2`, `duck`, `time`,
-`fader`, `in1`, `in2` and `duck_in`.
+`fader`, `fader1`, `fader2`, `in1`, `in2` and `duck_in`.
 
 ## Files
 

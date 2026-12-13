@@ -7,8 +7,9 @@
  *           transition. FADE TIME: CUT … 2SEC. DUCK: a half-way fade (user: "a Duck like a half way fade"): the
  *           other input up and the input on air half way down. INPUT 1 / INPUT 2: fade to that input. The lamps are
  *           as on the POD16: on = in. Below it: the two receivers (any MXL flow, 1 … 64 channels) and its output.
- *   FADER   One long fader: INPUT 1 at the bottom, INPUT 2 at the top, on the law of the POD16. Its cap follows the
- *           fade of the POD16. A hand on it takes the fade. An INPUT key or DUCK gives it back.
+ *   FADER   Two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one then the other"), off
+ *           at the bottom, unity at the top, on the law of the POD16. The caps follow the fade of the POD16. A hand
+ *           on either takes both. An INPUT key or DUCK gives them back.
  *
  * Each module has its own file (POD16.ts, FADER.ts). The parts that they share are in kit.ts. pods.ts is the client
  * of the TAP. The TAP does the audio (crate wbs-pods → /api/pods, flows wbs-pod-pod16 …). Without the TAP, the
@@ -70,7 +71,7 @@ export class P160View {
       const id = t.dataset.podFaderIn!;
       this.held.add(id);
       t.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', t.value);
-      pods.set(id, { fader: +t.value });
+      pods.set(id, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: +t.value });
     });
     const letGo = (e: Event) => { const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]'); if (t) this.held.delete(t.dataset.podFaderIn!); };
     this.el.addEventListener('pointerup', letGo);
@@ -119,7 +120,8 @@ export class P160View {
       return at(k, (el as HTMLSelectElement).value || '<flow id>', lbl || p[k] || 'nothing', 'any MXL flow: GET /api/racks/flows', name);
     }
     if (el.matches('input[data-pod-fader-in]')) {
-      return at('fader', +(+(el as HTMLInputElement).value).toFixed(3), p.fader === null ? 'the POD16 has it' : p.fader.toFixed(3), '0 (INPUT 1) … 1 (INPUT 2); null: back to the keys', 'FADER');
+      const k = h.dataset.podFaderK === '1' ? 1 : 0;
+      return at(`fader${k + 1}`, +(+(el as HTMLInputElement).value).toFixed(3), p.hands ? p.hands[k].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity); null: back to the keys', `FADER ${k + 1}`);
     }
     const key = h.dataset.irKey;
     if (key === 'time_s') return at('time_s', +p.time_s.toFixed(3), FADE_TIME.fmt!(p.time_s), '0.01 … 2 s (log)', 'FADE TIME');
@@ -200,13 +202,11 @@ export class P160View {
     this.el.querySelectorAll<HTMLElement>('[data-pod-fader]').forEach((m) => {
       const id = m.dataset.podFader!;
       if (this.held.has(id)) return;
-      const c = capOf(pods.of(id)).toFixed(3);
-      const pg = m.querySelector<HTMLElement>('.pgf');
-      if (pg && pg.style.getPropertyValue('--pos') !== c) {
-        pg.style.setProperty('--pos', c);
-        const r = m.querySelector<HTMLInputElement>('input');
-        if (r) r.value = c;
-      }
+      m.querySelectorAll<HTMLInputElement>('input[data-pod-fader-k]').forEach((r) => {
+        const c = capOf(pods.of(id), r.dataset.podFaderK === '1' ? 1 : 0).toFixed(3);
+        const pg = r.closest<HTMLElement>('.pgf');
+        if (pg && pg.style.getPropertyValue('--pos') !== c) { pg.style.setProperty('--pos', c); r.value = c; }
+      });
     });
     // The DUCKER glows while its interrupt lowers the program.
     this.el.querySelectorAll<HTMLElement>('[data-pod-key]').forEach((k) => k.classList.toggle('p160-keyed', pods.online && pods.of(k.dataset.podKey!).keyed));

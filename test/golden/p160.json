@@ -2,12 +2,12 @@
   "view": "p160",
   "modules": [
     {
-      "model": "AutoFader",
+      "model": "POD16",
       "keys": 9,
       "lit": [
-        0,
-        1,
-        5
+        2,
+        3,
+        7
       ],
       "dm": [
         "no TAP",
@@ -25,12 +25,12 @@
       "dm": []
     },
     {
-      "model": "AutoFader",
+      "model": "POD16",
       "keys": 9,
       "lit": [
-        0,
-        1,
-        5
+        2,
+        3,
+        7
       ],
       "dm": [
         "no TAP",
@@ -48,12 +48,12 @@
       "dm": []
     },
     {
-      "model": "AutoFader",
+      "model": "POD16",
       "keys": 9,
       "lit": [
-        0,
-        1,
-        5
+        2,
+        3,
+        7
       ],
       "dm": [
         "no TAP",
@@ -71,12 +71,12 @@
       "dm": []
     },
     {
-      "model": "AutoFader",
+      "model": "POD16",
       "keys": 9,
       "lit": [
-        0,
-        1,
-        5
+        2,
+        3,
+        7
       ],
       "dm": [
         "no TAP",
@@ -94,12 +94,12 @@
       "dm": []
     },
     {
-      "model": "AutoFader",
+      "model": "POD16",
       "keys": 9,
       "lit": [
-        0,
-        1,
-        5
+        2,
+        3,
+        7
       ],
       "dm": [
         "no TAP",

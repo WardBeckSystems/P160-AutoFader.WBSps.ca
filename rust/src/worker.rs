@@ -170,7 +170,7 @@ fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
                 }
                 g.keyed = g.key_hold > 0.0;
             }
-            let t = if g.fader.is_some() { FADER_S } else { g.time_s.max(TIME_MIN) };
+            let t = if g.fader.is_some() || g.hands.is_some() { FADER_S } else { g.time_s.max(TIME_MIN) };
             let (target, step, mode) = (g.target(), 1.0 / (t * rate), g.mode);
             let mut mix = vec![vec![0.0f64; n]; ch];
             // The gain of the program under the interrupt: down in CUT, back up in the fade time.

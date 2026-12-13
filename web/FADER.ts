@@ -1,7 +1,8 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The face of the FADER in the P160 rack, the side module of the POD16: one long fader, INPUT 1 at the bottom,
- * INPUT 2 at the top. The DUCKER and the bars are below it.
+ * The face of the FADER in the P160 rack, the side module of the POD16: two faders, INPUT 1 then INPUT 2, each off at
+ * the bottom and unity at the top (user, 2026-12-13: "these need two faders... one then the other"). The DUCKER and
+ * the bars are below it.
  *
  * Why a separate file: each module face has its own file. Used by: index.ts.
  */
@@ -17,16 +18,15 @@ const LAYOUTS: Record<number, string[]> = { 2: ['L', 'R'], 6: ['L', 'R', 'C', 'L
 /** Gives the name of channel `c` of `n` channels, or its number. */
 const chName = (c: number, n: number) => LAYOUTS[n]?.[c] ?? `${c + 1}`;
 
-/** Gives the position of the cap (0: INPUT 1 … 1: INPUT 2): the position of the hand, or the position of the fade of the POD16. Why: the cap follows the fade. */
-export const capOf = (p: Pod) => p.fader ?? (p.faders[1] + (1 - p.faders[0])) / 2;
+/** Gives the position of the cap of fader `k` (0: INPUT 1, 1: INPUT 2): the hand, or the fader of that input in the POD16. Why: the caps follow the fade. */
+export const capOf = (p: Pod, k: 0 | 1) => p.hands?.[k] ?? p.faders[k];
 
 /**
- * The scale of the fader: 2 at the top, 1 at the bottom, a tick at each tenth on the two sides of the slot, longer at
- * the ends and at the middle. The slot and the cap are those of the M470F (src/modules/pg-fader.ts).
+ * The scale of a fader: a tick at each tenth on the two sides of the slot, longer at the ends and at the middle. The
+ * slot and the cap are those of the M470F (src/modules/pg-fader.ts). Its input number is below it.
  * Why: user, 2026-12-07: "these faders should be the same".
  */
-const FADER_SCALE = `<span class="pgf-scale" aria-hidden="true"><b style="--at:1">2</b><b style="--at:0">1</b></span>`
-  + `<span class="p160-ticks" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => `<i style="--at:${i / 10}"${i % 5 ? '' : ' class="p160-tick-long"'}></i>`).join('')}</span>`;
+const FADER_TICKS = `<span class="p160-ticks" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => `<i style="--at:${i / 10}"${i % 5 ? '' : ' class="p160-tick-long"'}></i>`).join('')}</span>`;
 
 /**
  * The scribble strips, by POD16, kept in this browser. With no name, a strip shows the number of the POD16. A click
@@ -53,8 +53,8 @@ export function faderHtml(id: string): string {
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Fader</div>
       <div class="wbs-mod-grp p160-fader-grp${dim}">
-        <div class="pgf p160-pg" style="--pos:${capOf(p).toFixed(3)}">${FADER_SCALE}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
-          <input type="range" class="pgf-range" data-pod-fader-in="${id}" min="0" max="1" step="0.001" value="${capOf(p).toFixed(3)}" aria-label="${esc(`${id} fader: INPUT 1 at the bottom, INPUT 2 at the top`)}" title="INPUT 1 at the bottom, INPUT 2 at the top (double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div>
+        ${([0, 1] as const).map((k) => `<div class="p160-fader-col"><div class="pgf p160-pg" style="--pos:${capOf(p, k).toFixed(3)}">${FADER_TICKS}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
+          <input type="range" class="pgf-range" data-pod-fader-in="${id}" data-pod-fader-k="${k}" min="0" max="1" step="0.001" value="${capOf(p, k).toFixed(3)}" aria-label="${esc(`${id} fader ${k + 1}: INPUT ${k + 1}, off at the bottom, unity at the top`)}" title="INPUT ${k + 1}: off at the bottom, unity at the top (double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div><b class="p160-fader-no" aria-hidden="true">${k + 1}</b></div>`).join('')}
       </div>
       ${maskingTape(tapes, id, tapeDefault(id), { cls: 'p160-tape' })}
     </section></div>`;

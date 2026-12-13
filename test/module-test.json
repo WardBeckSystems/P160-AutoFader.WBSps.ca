@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "p160", "minModules": 10, "models": ["POD16", "AutoFader"]}
+    {"view": "p160", "minModules": 10, "models": ["POD16"]}
   ],
   "rust": {"crates": ["wbs-pods"]},
   "api": [

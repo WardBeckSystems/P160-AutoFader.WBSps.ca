@@ -106,6 +106,8 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
         v.push(Param::boolean(M, format!("{p}/duck"), format!("{l} · DUCK")).read(A, format!("{r}/duck")).write(A, b("duck")).on_air());
         v.push(Param::number(M, format!("{p}/time"), format!("{l} · FADE TIME"), crate::TIME_MIN, crate::TIME_MAX, "s", 0.01).read(A, format!("{r}/time_s")).write(A, b("time_s")));
         v.push(Param::number(M, format!("{p}/fader"), format!("{l} · FADER"), 0.0, 1.0, "", 0.01).read(A, format!("{r}/fader")).write(A, b("fader")).on_air());
+        v.push(Param::number(M, format!("{p}/fader1"), format!("{l} · FADER 1"), 0.0, 1.0, "", 0.01).read(A, format!("{r}/faders/0")).write(A, b("fader1")).on_air());
+        v.push(Param::number(M, format!("{p}/fader2"), format!("{l} · FADER 2"), 0.0, 1.0, "", 0.01).read(A, format!("{r}/faders/1")).write(A, b("fader2")).on_air());
         v.push(Param::text(M, format!("{p}/in1"), format!("{l} · INPUT 1 SOURCE")).read(A, format!("{r}/in1")).write(A, b("in1")).on_air());
         v.push(Param::text(M, format!("{p}/in2"), format!("{l} · INPUT 2 SOURCE")).read(A, format!("{r}/in2")).write(A, b("in2")).on_air());
         v.push(Param::text(M, format!("{p}/duck_in"), format!("{l} · DUCKER SOURCE")).read(A, format!("{r}/duck_in")).write(A, b("duck_in")).on_air());

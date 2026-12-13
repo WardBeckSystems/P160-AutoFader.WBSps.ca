@@ -23,6 +23,8 @@ export interface Pod {
   id: string;
   in1: string; in2: string; in1_label: string; in2_label: string;
   mode: Mode; manual: boolean; select: 1 | 2; duck: boolean; fader: number | null; time_s: number;
+  /** The two faders of the side module while a hand has them (INPUT 1, INPUT 2), or null. */
+  hands?: [number, number] | null;
   /** The DUCKER: the interrupt flow (heard on top of the program; the program goes down while it talks), its label, whether it is active now, and its levels. */
   duck_in: string; duck_in_label: string; keyed: boolean; duck_in_dbfs: number[];
   /** The fader of each input, 0 … 1. */
@@ -37,7 +39,7 @@ export interface Pod {
 
 /** Gives a POD16 before the TAP knows it: as the firmware starts (MANUAL, LOG FADE, INPUT 1). Why: the faces draw before the first answer. */
 export const fresh = (id: string): Pod => ({
-  id, in1: '', in2: '', in1_label: '', in2_label: '', mode: 'log', manual: true, select: 1, duck: false, fader: null, time_s: 1,
+  id, in1: '', in2: '', in1_label: '', in2_label: '', mode: 'log', manual: true, select: 1, duck: false, fader: null, hands: null, time_s: 1,
   duck_in: '', duck_in_label: '', keyed: false, duck_in_dbfs: [],
   faders: [1, 0], gain_db: [0, -120], fading: false, channels: 0, rate: 0, out_flow: null, out_label: null,
   in1_dbfs: [], in2_dbfs: [], out_dbfs: [], error: '',
@@ -90,11 +92,18 @@ class Pods {
   of(id: string): Pod { return this.pods[id] ?? fresh(id); }
 
   /** Sends a change and shows it at once. Gives null, or the reason when it cannot send. Why: each key, knob and pick of the faces goes through here. */
-  set(id: string, change: Partial<Record<'in1' | 'in2' | 'duck_in' | 'mode' | 'manual' | 'select' | 'duck' | 'fader' | 'time_s', unknown>>): string | null {
+  set(id: string, change: Partial<Record<'in1' | 'in2' | 'duck_in' | 'mode' | 'manual' | 'select' | 'duck' | 'fader' | 'fader1' | 'fader2' | 'time_s', unknown>>): string | null {
     if (!this.online) return 'no TAP';
     const p = (this.pods[id] ??= fresh(id));
     Object.assign(p, change);
-    if ('select' in change || 'duck' in change) p.fader = null;
+    if ('select' in change || 'duck' in change) { p.fader = null; p.hands = null; }
+    for (const [k, key] of (['fader1', 'fader2'] as const).entries()) {
+      const v = change[key];
+      if (typeof v !== 'number') continue;
+      const h: [number, number] = p.hands ? [...p.hands] : [...p.faders];
+      h[k] = v;
+      p.hands = h;
+    }
     this.stamp++; // Show it at once.
     void fetch(`${DAEMON}/api/pods`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...change }) })
       .then(async (r) => { if (r.ok) { this.pods[id] = await r.json(); this.stamp++; } })
