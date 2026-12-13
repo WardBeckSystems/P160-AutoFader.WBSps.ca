@@ -48,7 +48,7 @@ pub fn plug() {
     wbs_plugin::path::provide(hop);
     wbs_plugin::params::declare(params());
     // The POD16s receive again when the MXL engine is up.
-    std::thread::spawn(|| {
+    wbs_plugin::spawn_named("p160-start", || {
         std::thread::sleep(std::time::Duration::from_secs(3));
         crate::start();
     });
