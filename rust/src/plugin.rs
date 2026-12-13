@@ -1,21 +1,29 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The P160 rack plugs in /api/pods.
+//! Plugs the P160 rack into the Tap: /api/pods, the devices, the signal path of each POD16 output, and the
+//! parameters for the registry.
+//!
+//! Why a separate file: the plugin contract of the Tap (`wbs_plugin`) is one job. Used by: lib.rs (`plug`).
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The P160 plugin. Why: the Tap host routes /api/pods to it.
 struct PodsPlugin;
 
+/// The routes and devices of the rack. Why: the Tap host calls these for each request.
 impl Plugin for PodsPlugin {
     wbs_plugin::endpoints!();
+    /// The plugin name: "pods".
     fn name(&self) -> &'static str {
         "pods"
     }
 
+    /// The POD16s. Why: GET /api/plugins lists them.
     fn devices(&self) -> Vec<wbs_plugin::Device> {
         crate::devices()
     }
 
+    /// Answers GET /api/pods.
     fn get(&self, path: &str, _query: &str) -> Option<RouteResult> {
         match path {
             "/api/pods" => Some(Ok(json_reply(&crate::status()))),
@@ -23,6 +31,7 @@ impl Plugin for PodsPlugin {
         }
     }
 
+    /// Answers POST /api/pods.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
             "/api/pods" => Some(loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v))),
@@ -31,19 +40,23 @@ impl Plugin for PodsPlugin {
     }
 }
 
-/// Plug the POD16s into the host.
+/// Plugs the POD16s into the host, and starts them 3 s later.
+///
+/// Why: the Tap calls each plugin at the start. The POD16s must wait until the MXL engine is up.
 pub fn plug() {
     wbs_plugin::register(&PodsPlugin);
     wbs_plugin::path::provide(hop);
     wbs_plugin::params::declare(params());
-    // the POD16s receive again once the MXL engine is up
+    // The POD16s receive again when the MXL engine is up.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(3));
         crate::start();
     });
 }
 
-/// The signal path of a POD16's output (wbs_plugin::path): its two inputs and the crossfade between them.
+/// Gives the signal path of a POD16 output (wbs_plugin::path): its two inputs, the DUCKER and the fade between them.
+///
+/// Why: the path view of the XTM explains where each flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     if !flow.starts_with("wbs-pod-") {
@@ -69,8 +82,10 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     )))
 }
 
-/// The P160 rack's five POD16s (POD16, POD16.2 … POD16.5) for the registry (wbs_plugin::params: IS-07, IS-12, the
-/// API card, LOGIC): pods/<n>/…. A POD16 is made the first time it is set, so until then its values read nothing.
+/// Gives the parameters of the five POD16s of the P160 (POD16, POD16.2 … POD16.5) for the registry
+/// (wbs_plugin::params): pods/<n>/…. A POD16 is made the first time it is set. Until then, its values read nothing.
+///
+/// Why: IS-07, IS-12, the API card and LOGIC read and set the rack through these parameters.
 pub fn params() -> Vec<wbs_plugin::params::Param> {
     use wbs_plugin::params::Param;
     const M: &str = "pods";
@@ -99,7 +114,7 @@ pub fn params() -> Vec<wbs_plugin::params::Param> {
 mod tests {
     #[test]
     fn every_parameter_reads_a_value_and_its_body_parses() {
-        // made in memory only (a POST would save pods.json over the live Tap's)
+        // Make the POD16s in memory only. A POST would write pods.json over the file of the live Tap.
         for id in ["POD16", "POD16.2", "POD16.3", "POD16.4", "POD16.5"] {
             crate::pod(id).unwrap();
         }

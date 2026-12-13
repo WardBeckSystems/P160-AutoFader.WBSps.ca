@@ -1,42 +1,88 @@
-# P160.WBSps.ca
+# P160.WBSps.ca: the AUTOFADER (P160) rack
 
-The P160 rack of the Ward-Beck XTM: five POD16 stereo audio faders, each with its fader beside it. Ten modules, one rack.
+The P160 rack of the Ward-Beck XTM: five POD16 stereo audio faders (shown as **AutoFader**), each with its fader
+next to it. Ten modules, one rack.
 
-The POD16 (Ward-Beck Systems, 1998|31, firmware POD16V101) is a unity-gain two-by-one stereo fader. Here it is two MXL
-receivers (INPUT 1, INPUT 2: any flow, 1 … 64 channels), the transition, and one MXL transmitter (`wbs-pod-pod16` …),
-as many channels as the wider input. The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap)
-does the audio (`rust/`, `/api/pods`).
+- The XTM shows it under **MIXERS → AUTOFADER**.
+- The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio (crate
+  `wbs-pods`, `/api/pods`).
+- The user asked for it (user, 2026-12-04: "a new Rack Called P160 … POD16 … a stereo fader … the buttons and … the
+  time and the inputs and the cross fade button"; 2026-12-07: "this should be called AutoFader").
 
-| On the POD16 | |
+The POD16 (Ward-Beck Systems, 1998|31, firmware POD16V101) is a unity-gain two-by-one stereo fader. Here it has two
+MXL receivers (INPUT 1, INPUT 2: any flow, 1 … 64 channels), the transition, and one MXL transmitter
+(`wbs-pod-pod16` …) with as many channels as the wider input. Each POD16 transmits, also with no input (two channels
+of silence at 48 kHz).
+
+At the start, an empty input of POD16 … POD16.4 gets two M7886 announcers (POD16: 1 + 2, POD16.2: 3 + 4 …;
+`wbs-coms-mic<n>`). An input that the user picked stays as picked.
+
+## Controls
+
+POD16:
+
+| Control | What it does |
 |---|---|
-| MANUAL | on: the INPUT keys select; off: they are locked out (the POD16 then follows its tallies) |
-| LOG · CROSS · V | the transition: linear dB cross fade, linear voltage cross fade, linear dB V-fade |
-| FADE TIME | CUT (10 ms) … 2SEC |
-| DUCK | a half-way fade: the other input up, the one on air half way down its law (LOG / V −24 dB, CROSS −6 dB); again: back |
-| INPUT 1 · INPUT 2 | fade to that input; the lamp over each is lit while that input is up |
+| MANUAL | On: the INPUT keys select. Off: they are locked out (the POD16 then follows its tallies). |
+| LOG · CROSS · V | The transition: linear dB cross fade, linear voltage cross fade, linear dB V-fade. |
+| FADE TIME | CUT (10 ms) … 2SEC. |
+| DUCK | A half-way fade: the other input up, the input on air half way down its law (LOG / V −24 dB, CROSS −6 dB). Push again to go back. |
+| INPUT 1 · INPUT 2 | Fade to that input. The lamp above each is on while that input is up. |
+| INPUT 1 / INPUT 2 selectors | Red selectors: the flow that each input receives. |
 
-**FADER**, the side module: one long fader, INPUT 1 at the bottom, INPUT 2 at the top, on the POD16's law. Its cap
-(narrow, curved-in sides, fine grips) rides the fade the POD16 makes; a hand on it takes the fade (a full throw in
-10 ms at most), an INPUT key or DUCK hands it back (double-click the fader: the same). Under it the DUCKER, a third
-receiver: an interrupt heard over the program; while it has signal the program on air goes half way down its law
-(down in CUT, back up in the FADE TIME), and the DUCKER glows. Under that a bar per channel: INPUT 1, INPUT 2, OUTPUT.
+FADER (the side module):
 
-Rest the pointer on a control: its card gives the module, the value, the range and the `/api/pods` call that sets it.
-Without the TAP the modules are dim. The rack polls and draws only while it is on screen.
-
-One file per module: `web/POD16.ts` (the POD16), `web/FADER.ts` (its fader, the DUCKER and the bars); `web/kit.ts`
-the parts they share. `web/index.ts` assembles and drives the rack (the panel parts are the XTM's
-`src/modules/insert-rack.ts`), `web/pods.ts` polls the TAP, `web/p160.css` the fader.
-
-## Layout
-
-The face and the engine go together, one repo:
-
-| | |
+| Control | What it does |
 |---|---|
-| `web/` | the XTM face, mounted in [XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca) as `P160.WBSps.ca/` |
-| `rust/` | the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) plugin (crate `wbs-pods`, `/api/pods`), mounted in the Tap as `modules/P160.WBSps.ca/` and built in its workspace (it plugs into the Tap's `plugin/` contract) |
+| Fader | One long fader: INPUT 1 at the bottom, INPUT 2 at the top, on the law of the POD16. The cap follows the fade. A hand on it takes the fade (a full throw in max. 10 ms). An INPUT key, DUCK or a double-click gives it back. |
+| DUCKER | A third receiver: an interrupt, heard on top of the program. While it has signal (peaks over −40 dBFS, held 0.5 s), the program on air goes half way down its law: down in CUT, back up in the FADE TIME. The DUCKER glows. |
+| Bars | One bar for each channel: INPUT 1, INPUT 2, OUTPUT. |
+| Masking tape | A name for the POD16 (this browser keeps it). Click it to write, colour or draw on it. |
+
+Rest the pointer on a control to see the module, the value, the range and the `/api/pods` call that sets it. Without
+the Tap, the modules are dim. The rack polls and draws only while it shows.
+
+## API
+
+```
+GET  /api/pods   {pods: {<id>: {id, in1, in2, in1_label, in2_label, mode, manual, select, duck, duck_in, duck_in_label,
+                  keyed, duck_in_dbfs, fader, time_s, faders, fading, gain_db, channels, rate, out_flow, out_label,
+                  in1_dbfs, in2_dbfs, out_dbfs, error}}, time_range, modes, max_channels}
+POST /api/pods   {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool,
+                  fader?: 0…1|null, time_s?}
+```
+
+The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in `pods.json` next to its log. The registry parameters
+(IS-07, IS-12, the API card, LOGIC) are `pods/<n>/mode`, `manual`, `input`, `input/1`, `input/2`, `duck`, `time`,
+`fader`, `in1`, `in2` and `duck_in`.
+
+## Files
+
+| File | Job |
+|---|---|
+| `web/index.ts` | The rack (`P160View`): draws the five pairs, handles the keys, knob, faders and tapes, paints the lamps and bars |
+| `web/POD16.ts` | The POD16 face |
+| `web/FADER.ts` | The FADER face: the fader, the DUCKER, the bars and the tape |
+| `web/kit.ts` | The parts that both faces share: HTML escape, the receiver pick |
+| `web/pods.ts` | The client of `/api/pods` (10 polls a second while the rack shows) |
+| `web/p160.css` | The look of the fader |
+| `rust/src/lib.rs` | The crate root: the state of each POD16, the ids, `start`, `shown_name` |
+| `rust/src/law.rs` | The fade laws: the modes, the gain of a position, the targets, one step of a fade |
+| `rust/src/worker.rs` | The audio thread of each POD16: reads, fades, ducks, writes the output flow |
+| `rust/src/api.rs` | GET and POST /api/pods, and the devices list |
+| `rust/src/store.rs` | `pods.json`: save and restore |
+| `rust/src/plugin.rs` | Plugs the rack into the Tap: routes, devices, signal path, parameters |
+| `rust/build.rs` | Writes the endpoint catalogue of the plugin |
+| `test/module-test.json` | The view, the models, the crate and the API keys that `tools/module-test.mjs` checks |
+
+The panel parts come from the XTM's `src/modules/insert-rack.ts`. The fader slot and cap come from
+`src/modules/pg-fader.ts`.
+
+The repo has two clones: the XTM mounts it as `P160.WBSps.ca/` (for `web/`), and the Audio Tap mounts it as
+`modules/P160.WBSps.ca/` and builds `rust/` in its workspace (the `plugin/` contract of the Tap).
 
 Test procedure and link check: [TEST.md](TEST.md).
+
+## Licence
 
 Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).

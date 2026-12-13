@@ -1,5 +1,10 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
-/** The P160 rack's FADER, the POD16's side module: one long fader, INPUT 1 at the bottom, INPUT 2 at the top; the DUCKER and the bars under it. */
+/**
+ * The face of the FADER in the P160 rack, the side module of the POD16: one long fader, INPUT 1 at the bottom,
+ * INPUT 2 at the top. The DUCKER and the bars are below it.
+ *
+ * Why a separate file: each module face has its own file. Used by: index.ts.
+ */
 
 import { rxScrew, rxSlotOpen } from '../../src/modules/insert-rack';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
@@ -7,24 +12,33 @@ import { PG_CAP } from '../../src/modules/pg-fader';
 import { pods, type Pod } from './pods';
 import { esc, rxPick } from './kit';
 
+/** The channel names of the common layouts. Why: the bars show a name for each channel. */
 const LAYOUTS: Record<number, string[]> = { 2: ['L', 'R'], 6: ['L', 'R', 'C', 'LFE', 'Ls', 'Rs'], 8: ['L', 'R', 'C', 'LFE', 'Ls', 'Rs', 'Lrs', 'Rrs'] };
+/** Gives the name of channel `c` of `n` channels, or its number. */
 const chName = (c: number, n: number) => LAYOUTS[n]?.[c] ?? `${c + 1}`;
 
-/** Where the fader's cap sits (0: INPUT 1 … 1: INPUT 2): the hand's place, or where the POD16's fade is. */
+/** Gives the position of the cap (0: INPUT 1 … 1: INPUT 2): the position of the hand, or the position of the fade of the POD16. Why: the cap follows the fade. */
 export const capOf = (p: Pod) => p.fader ?? (p.faders[1] + (1 - p.faders[0])) / 2;
 
-/** The fader's scale: 2 at the top, 1 at the bottom, a tick every tenth both sides of the slot, longer at the ends and
- *  half-way; the slot and cap the M470F's (src/modules/pg-fader.ts; user, 2026-12-07: "these faders should be the same") */
+/**
+ * The scale of the fader: 2 at the top, 1 at the bottom, a tick at each tenth on the two sides of the slot, longer at
+ * the ends and at the middle. The slot and the cap are those of the M470F (src/modules/pg-fader.ts).
+ * Why: user, 2026-12-07: "these faders should be the same".
+ */
 const FADER_SCALE = `<span class="pgf-scale" aria-hidden="true"><b style="--at:1">2</b><b style="--at:0">1</b></span>`
   + `<span class="p160-ticks" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => `<i style="--at:${i / 10}"${i % 5 ? '' : ' class="p160-tick-long"'}></i>`).join('')}</span>`;
 
-/** The scribble strips (user, 2026-12-06: "POD 16 needs a yellow name at the bottom like a scribble strip"; 2026-12-07:
- *  "randomly torn piece of MASKING TAPE"): by POD16, kept in this browser; none: the POD16's number. A click writes,
- *  colours or draws on it (index.ts, the XTM's src/modules/masking-tape.ts). */
+/**
+ * The scribble strips, by POD16, kept in this browser. With no name, a strip shows the number of the POD16. A click
+ * writes, colours or draws on it (index.ts, src/modules/masking-tape.ts of the XTM).
+ * Why: user, 2026-12-06: "POD 16 needs a yellow name at the bottom like a scribble strip"; 2026-12-07: "randomly torn
+ * piece of MASKING TAPE".
+ */
 export const tapes = tapeStore('xtm.p160');
+/** Gives the text of a strip with no name: the number of the POD16. */
 export const tapeDefault = (id: string) => id.split('.')[1] ?? '1';
 
-/** One POD16's fader: a slot with the DUCKER and the bars under it. */
+/** Draws the fader of one POD16: a slot with the DUCKER and the bars below it. Why: index.ts draws one next to each POD16. */
 export function faderHtml(id: string): string {
   const p = pods.of(id);
   const live = pods.online && !!(p.in1 || p.in2);
