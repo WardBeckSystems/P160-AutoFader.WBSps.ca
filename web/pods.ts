@@ -11,9 +11,10 @@
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the TAP. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 
 /** The fade mode: LOG FADE, CROSS FADE or V-FADE. */
 export type Mode = 'log' | 'cross' | 'v';
