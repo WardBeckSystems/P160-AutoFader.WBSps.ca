@@ -70,7 +70,9 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         h = h.flow(key);
     }
     let g = p["gain_db"].as_array().map(|v| v.iter().map(|x| format!("{:+.1} dB", x.as_f64().unwrap_or(-120.0))).collect::<Vec<_>>()).unwrap_or_default();
-    Some(h.step(format!(
+    // No input set: the POD16 waits for one by design (idle on the signal map, XTM #25).
+    let unfed = h.inputs.is_empty();
+    let h = h.step(format!(
         "{}: {} fade, {} s, {}, INPUT {} selected{}{}",
         crate::shown_name(id),
         p["mode"].as_str().unwrap_or(""),
@@ -79,7 +81,8 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
         p["select"],
         if p["duck"].as_bool().unwrap_or(false) { ", DUCK on (half-way)" } else { "" },
         if g.len() == 2 { format!(", gains INPUT 1 {} / INPUT 2 {}", g[0], g[1]) } else { String::new() },
-    )))
+    ));
+    Some(if unfed { h.idle() } else { h })
 }
 
 /// Gives the parameters of the five POD16s of the P160 (POD16, POD16.2 … POD16.5) for the registry
