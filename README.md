@@ -25,7 +25,7 @@ POD16:
 |---|---|
 | MANUAL | On: the INPUT keys select. Off: they are locked out (the POD16 then follows its tallies). |
 | LOG · CROSS · V | The transition: linear dB cross fade, linear voltage cross fade, linear dB V-fade. |
-| FADE TIME | CUT (10 ms) … 2SEC. |
+| FADE TIME | CUT (10 ms) … 10SEC. |
 | DUCK | A half-way fade: the other input up, the input on air half way down its law (LOG / V −24 dB, CROSS −6 dB). Push again to go back. |
 | INPUT 1 · INPUT 2 | Fade to that input. The lamp above each is on while that input is up. |
 | INPUT 1 / INPUT 2 selectors | Red selectors: the flow that each input receives. |

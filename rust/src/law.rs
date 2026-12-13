@@ -7,8 +7,8 @@
 
 /// The shortest fade time (CUT, 10 ms), s. Why: the manual says "variable from 10 mS - 2 seconds".
 pub const TIME_MIN: f64 = 0.01;
-/// The longest fade time, s. Why: see TIME_MIN.
-pub const TIME_MAX: f64 = 2.0;
+/// The longest fade time, s. Why: the manual stops at 2 s; the user wants 10 (2026-12-13: "should go all the way to 10 seconds").
+pub const TIME_MAX: f64 = 10.0;
 /// The range of the dB tables: 255 counts of 0.1875 dB (DBK in the simulator) = 48.1 dB, then off.
 /// Why: LOG and V copy the firmware tables.
 pub(crate) const DB_RANGE: f64 = 48.1;

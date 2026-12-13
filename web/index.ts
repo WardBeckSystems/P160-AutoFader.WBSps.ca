@@ -4,7 +4,7 @@
  * it. Ten modules, one rack.
  *
  *   POD16   MANUAL: the INPUT keys select (off: locked out). LOG FADE, CROSS FADE, V-FADE: the law of the
- *           transition. FADE TIME: CUT … 2SEC. DUCK: a half-way fade (user: "a Duck like a half way fade"): the
+ *           transition. FADE TIME: CUT … 10SEC. DUCK: a half-way fade (user: "a Duck like a half way fade"): the
  *           other input up and the input on air half way down. INPUT 1 / INPUT 2: fade to that input. The lamps are
  *           as on the POD16: on = in. Below it: the two receivers (any MXL flow, 1 … 64 channels) and its output.
  *   FADER   Two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one then the other"), off
@@ -110,7 +110,7 @@ export class P160View {
     const p = pods.of(id);
     const n = id.split('.')[1];
     const module = `AutoFader${n ? ` #${n}` : ''}`;
-    const does = 'Two MXL receivers into one transmitter (wbs-pod-…): LOG / CROSS / V-FADE, CUT … 2 s, DUCK, a DUCKER interrupt';
+    const does = 'Two MXL receivers into one transmitter (wbs-pod-…): LOG / CROSS / V-FADE, CUT … 10 s, DUCK, a DUCKER interrupt';
     const at = (key: string, value: unknown, shown: string, range: string, control: string): ApiTarget =>
       ({ module, does, control, value: shown, range, method: 'POST', path: '/api/pods', body: { id, [key]: value }, read: `/api/pods → pods["${id}"].${key}` });
     if (el.matches('select[data-pod-rx]')) {
@@ -124,7 +124,7 @@ export class P160View {
       return at(`fader${k + 1}`, +(+(el as HTMLInputElement).value).toFixed(3), p.hands ? p.hands[k].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity); null: back to the keys', `FADER ${k + 1}`);
     }
     const key = h.dataset.irKey;
-    if (key === 'time_s') return at('time_s', +p.time_s.toFixed(3), FADE_TIME.fmt!(p.time_s), '0.01 … 2 s (log)', 'FADE TIME');
+    if (key === 'time_s') return at('time_s', +p.time_s.toFixed(3), FADE_TIME.fmt!(p.time_s), '0.01 … 10 s (log)', 'FADE TIME');
     if (key === 'manual') return at('manual', !p.manual, String(p.manual), 'true | false', 'MANUAL');
     if (key === 'mode') { const m = MODES[+(h.dataset.irVal ?? 0)]; return at('mode', m, p.mode, 'log | cross | v', `${m.toUpperCase()} FADE`); }
     if (key === 'duck') return at('duck', !p.duck, String(p.duck), 'true | false (MANUAL on)', 'DUCK');

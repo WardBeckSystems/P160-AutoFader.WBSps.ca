@@ -30,7 +30,7 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 1. Open MIXERS → AUTOFADER. On a POD16, pick the flows of INPUT 1 and INPUT 2.
 2. With MANUAL on, push INPUT 2. Make sure that the fade runs in the FADE TIME, that the lamp above INPUT 2 comes on
    and that the FADER cap moves up. Set MANUAL off. Make sure that the INPUT keys are locked out.
-3. Set LOG, CROSS and V, and set FADE TIME from CUT to 2SEC. Make sure that each fade follows that law and time.
+3. Set LOG, CROSS and V, and set FADE TIME from CUT to 10SEC. Make sure that each fade follows that law and time.
 4. Push DUCK. Make sure that the input on air goes half way down. Push it again. Make sure that it comes back.
 5. Drag the FADER. Make sure that the fade follows your hand. Double-click it (or push an INPUT key). Make sure that
    the POD16 takes the fade back.

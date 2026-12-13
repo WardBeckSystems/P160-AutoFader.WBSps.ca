@@ -12,10 +12,10 @@ import { esc, rxPick } from './kit';
 
 /** The modes in the order of the keys. Why: the panel keys send their index. */
 export const MODES: Mode[] = ['log', 'cross', 'v'];
-/** The FADE TIME knob: CUT (10 ms) … 2 s on a log travel. Why: index.ts turns it and shows its value. */
+/** The FADE TIME knob: CUT (10 ms) … 10 s on a log travel (user, 2026-12-13: "should go all the way to 10 seconds"). Why: index.ts turns it and shows its value. */
 export const FADE_TIME: PanelKnob = {
-  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], d: 11, min: 0.01, max: 2, log: true, step: 0.01, unit: 's',
-  scale: [[0.01, 'CUT'], [0.14, '.1'], [1, '1'], [2, '2SEC']], fmt: (v) => (v <= 0.011 ? 'CUT' : v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`),
+  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], d: 11, min: 0.01, max: 10, log: true, step: 0.01, unit: 's',
+  scale: [[0.01, 'CUT'], [0.1, '.1'], [1, '1'], [10, '10SEC']], fmt: (v) => (v <= 0.011 ? 'CUT' : v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`),
 };
 
 /**
