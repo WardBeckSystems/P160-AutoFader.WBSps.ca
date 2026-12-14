@@ -23,6 +23,7 @@
 
 import { patchRack } from '../../src/modules/rack-patch';
 import { installKnobDefs, toT, fromT, rxScrewClick } from '../../src/modules/insert-rack';
+import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar, drawWhenShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
@@ -165,27 +166,21 @@ export class P160View {
     knob.title = `FADE TIME ${FADE_TIME.fmt!(v)}`;
   }
 
-  /** Turns FADE TIME by a vertical drag (160 px for the full travel). */
+  /** Turns FADE TIME by the drag law (src/modules/knob-drag.ts): up / down, 200 px for the full travel. */
   private drag(e: PointerEvent): void {
     const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
-    e.preventDefault();
-    knob.setPointerCapture(e.pointerId);
     this.dragging = true;
-    const y0 = e.clientY, start = toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s);
-    const move = (m: PointerEvent) => this.turn(knob, start + (y0 - m.clientY) / 160);
-    const up = () => { knob.removeEventListener('pointermove', move); this.dragging = false; this.render(); };
-    knob.addEventListener('pointermove', move);
-    knob.addEventListener('pointerup', up, { once: true });
-    knob.addEventListener('pointercancel', up, { once: true });
+    knobDragT(e, knob, FADE_TIME, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s), (t) => this.turn(knob, t), () => { this.dragging = false; this.render(); });
   }
 
-  /** Turns FADE TIME by the wheel, 3 % for each step. */
+  /** Turns FADE TIME by the wheel: 1 % a notch. */
   private wheel(e: WheelEvent): void {
     const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
     e.preventDefault();
-    this.turn(knob, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s) + (e.deltaY < 0 ? 0.03 : -0.03));
+    const d = wheelT(e, FADE_TIME);
+    if (d) this.turn(knob, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s) + d);
   }
 
   /** Paints the lamps, the caps of the faders (they follow the fade) and the bars. Why: the frame loop calls it after each new answer. */
