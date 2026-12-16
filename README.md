@@ -1,7 +1,7 @@
-# P160.WBSps.ca: the AUTOFADER (P160) rack
+# P160.WBSps.ca: the AUTOFADER (P160) bucket
 
-The P160 rack of the Ward-Beck XTM: five POD16 stereo audio faders (shown as **AutoFader**), each with its fader
-next to it. Ten modules, one rack.
+The P160 bucket of the Ward-Beck XTM: five POD16 stereo audio faders (shown as **AutoFader**), each with its fader
+next to it. Ten modules, one bucket.
 
 - The XTM shows it under **MIXERS → AUTOFADER**.
 - The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) does the audio (crate
@@ -40,7 +40,7 @@ FADER (the side module):
 | Masking tape | A name for the POD16 (this browser keeps it). Click it to write, colour or draw on it. |
 
 Rest the pointer on a control to see the module, the value, the range and the `/api/pods` call that sets it. Without
-the Tap, the modules are dim. The rack polls and draws only while it shows.
+the Tap, the modules are dim. The bucket polls and draws only while it shows.
 
 ## API
 
