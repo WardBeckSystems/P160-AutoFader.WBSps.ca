@@ -30,7 +30,7 @@ import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { pods } from './pods';
 import { MODES, FADE_TIME, pod16Html } from './POD16';
 import { installPgDefs } from '../../src/modules/pg-fader';
-import { capOf, faderHtml, tapes } from './FADER';
+import { capOf, faderAt, faderHtml, tapes } from './FADER';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 
 /** The ids of the five POD16s: POD16, POD16.2 … POD16.5. Why: the rack draws a POD16 and its fader for each. */
@@ -72,13 +72,15 @@ export class P160View {
       const id = t.dataset.podFaderIn!;
       this.held.add(id);
       t.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', t.value);
-      pods.set(id, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: +t.value });
+      pods.set(id, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: faderAt(+t.value) });
     });
     const letGo = (e: Event) => { const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]'); if (t) this.held.delete(t.dataset.podFaderIn!); };
     this.el.addEventListener('pointerup', letGo);
     this.el.addEventListener('change', letGo);
     this.el.addEventListener('dblclick', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
+      // CTRL + click: this fader to unity (src/modules/ctrl-reset.ts). Double-click: back to the keys.
+      if (t && (e as MouseEvent & { unity?: boolean }).unity) { pods.set(t.dataset.podFaderIn!, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: 1 }); return; }
       if (t) { const id = t.dataset.podFaderIn!; pods.set(id, { select: pods.of(id).select }); }
     });
     this.el.addEventListener('pointerdown', (e) => this.drag(e));

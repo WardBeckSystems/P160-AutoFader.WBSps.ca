@@ -46,19 +46,27 @@ impl Mode {
     }
 }
 
-/// Gives the gain of a fader position (0 … 1) on a dB law: 0 is off, 1 is unity, linear in dB over DB_RANGE between.
+/// The gain at the top of a side fader, dB: the −15 mark of its scale is unity (user, 2026-12-16: "across all things 0 is the top
+/// and -15 is unity and the starting point").
+pub const HEADROOM_DB: f64 = 15.0;
+/// The top of the travel of a side fader: 1 is unity, and past it the dB law goes on up to `HEADROOM_DB`.
+/// Why: only a hand on a fader goes past unity; the INPUT keys, DUCK and the fades stay at or below 1.
+pub const FADER_TOP: f64 = 1.0 + HEADROOM_DB / DB_RANGE;
+
+/// Gives the gain of a fader position (0 … `FADER_TOP`) on a dB law: 0 is off, 1 is unity, linear in dB over DB_RANGE
+/// below it and with the same slope above it.
 ///
-/// Why: LOG and V use this law.
+/// Why: LOG and V use this law, and each mode uses it above unity.
 fn db_law(x: f64) -> f64 {
-    if x <= 0.0 { 0.0 } else { 10f64.powf(-DB_RANGE * (1.0 - x.min(1.0)) / 20.0) }
+    if x <= 0.0 { 0.0 } else { 10f64.powf(-DB_RANGE * (1.0 - x.min(FADER_TOP)) / 20.0) }
 }
 
 /// Gives the gain of a fader position on the law of the mode (CROSS: linear voltage; LOG and V: linear dB).
 ///
 /// Why: the worker changes each fader position into a gain with it.
 pub fn gain(mode: Mode, a: f64) -> f64 {
-    let a = a.clamp(0.0, 1.0);
-    if mode == Mode::Cross { a } else { db_law(a) }
+    let a = a.clamp(0.0, FADER_TOP);
+    if mode == Mode::Cross && a <= 1.0 { a } else { db_law(a) }
 }
 
 /// Gives the target of each input fader: the selected input up, the other off. With DUCK: the other up and the
@@ -138,6 +146,15 @@ mod tests {
         let v = fade(Mode::V, one, two);
         assert!(v[50].0 < 1e-9 && v[50].1 == 0.0);
         assert!(v[25].1 == 0.0 && v[75].0 == 0.0 && v[75].1 > 0.0);
+    }
+
+    #[test]
+    fn unity_has_15_db_in_hand() {
+        for m in [Mode::Log, Mode::Cross, Mode::V] {
+            assert_eq!(gain(m, 1.0), 1.0, "{m:?}: 1 is unity");
+            assert!((20.0 * gain(m, FADER_TOP).log10() - 15.0).abs() < 1e-9, "{m:?}: the top is +15 dB");
+            assert_eq!(gain(m, 9.0), gain(m, FADER_TOP), "{m:?}: never more than the top");
+        }
     }
 
     #[test]

@@ -109,7 +109,7 @@ pub fn post(d: &Map<String, Value>) -> Result<Value, String> {
                 g.hands = None;
                 continue;
             }
-            let f = f.as_f64().ok_or(format!("{key} must be 0 … 1 or null"))?.clamp(0.0, 1.0);
+            let f = f.as_f64().ok_or(format!("{key} must be 0 … {:.3} or null (1 = unity)", crate::law::FADER_TOP))?.clamp(0.0, crate::law::FADER_TOP);
             let mut h = g.hands.unwrap_or(g.a);
             h[k] = f;
             g.hands = Some(h);

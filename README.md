@@ -34,7 +34,7 @@ FADER (the side module):
 
 | Control | What it does |
 |---|---|
-| Faders 1 · 2 | Two faders, INPUT 1 then INPUT 2: off at the bottom, unity at the top, on the law of the POD16. The caps follow the fade. A hand on either takes both (a full throw in max. 10 ms): bring one down, then the other up. An INPUT key, DUCK or a double-click gives them back. |
+| Faders 1 · 2 | Two faders, INPUT 1 then INPUT 2: off at the bottom, unity at the −15 mark, 15 dB in hand above it, on the law of the POD16. The caps follow the fade. A hand on either takes both (a full throw in max. 10 ms): bring one down, then the other up. An INPUT key, DUCK or a double-click gives them back. |
 | DUCKER | A third receiver: an interrupt, heard on top of the program. While it has signal (peaks over −40 dBFS, held 0.5 s), the program on air goes half way down its law: down in CUT, back up in the FADE TIME. The DUCKER glows. |
 | Bars | One bar for each channel: INPUT 1, INPUT 2, OUTPUT. |
 | Masking tape | A name for the POD16 (this browser keeps it). Click it to write, colour or draw on it. |
