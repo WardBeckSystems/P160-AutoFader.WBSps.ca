@@ -9,8 +9,9 @@ use crate::law::{advance, gain, FADER_S, KEY_DB, KEY_HOLD_S, TIME_MIN};
 use crate::{out_flow_id, shown_name, Shared};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
+use wbs_rackio::lead::Lead;
 use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
 /// Starts the worker of a POD16, and stops its old worker first.
@@ -73,6 +74,12 @@ impl In {
         }
         a
     }
+    /// Lets all but the newest `n` frames go. Why: what waited in an input while it was not the clock is old audio.
+    fn keep(&mut self, n: usize) {
+        if let Some((h, len)) = self.r.as_ref().and_then(|r| r.head().map(|h| (h, r.len().max(1)))) {
+            self.cursor = (h + len - n.min(len)) % len;
+        }
+    }
     /// Reads `n` samples of each channel and moves the cursor on. Why: the worker mixes these blocks.
     fn take(&mut self, n: usize) -> Vec<Vec<f32>> {
         let Some(r) = &self.r else { return Vec::new() };
@@ -83,21 +90,37 @@ impl In {
     }
 }
 
+/// Gives the frames to mix now (0: wait): an input that gives frames in real time is the clock, else the wall clock
+/// (wbs_rackio lead.rs).
+///
+/// Why: the first open input was the clock. When it was fed by the POD16's own output, the mixer waited for itself for good
+/// (Ward-Beck-Audio-Tap#52).
+fn frames(ins: &mut [In], lead: &mut Lead, now: Instant) -> usize {
+    let avail: Vec<Option<usize>> = ins.iter_mut().map(|i| if i.r.is_some() { Some(i.avail()) } else { None }).collect();
+    let was = lead.at();
+    let n = lead.frames(&avail, MAX_BLOCK, now);
+    if let Some(i) = lead.at().filter(|_| lead.at() != was) {
+        ins[i].keep(n);
+    }
+    n
+}
+
 /// The loop of one POD16 until `stop`: opens the inputs (again each second while one is missing), follows the
 /// DUCKER, moves the faders one sample at a time, mixes, and writes the output.
 ///
-/// Why: the POD16 is a fader between two MXL flows. The first live input is the clock; with no input, the worker
-/// writes silence at the rate of the flow, so that the output is always there.
+/// Why: the POD16 is a fader between two MXL flows. An input that runs in real time is the clock (`frames`); with no
+/// input, the worker writes silence at the rate of the flow, so that the output is always there.
 fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
     let (srcs, key) = { let g = lock(p); (g.inputs.clone(), g.key.clone()) };
     // INPUT 1, INPUT 2, then the key of the DUCKER (read for its level, never mixed as a program).
     let mut ins: Vec<In> = srcs.iter().chain(std::iter::once(&key)).map(|s| In { src: s.clone(), r: None, cursor: 0 }).collect();
-    let mut tries = std::time::Instant::now() - Duration::from_secs(10);
-    let mut quiet = std::time::Instant::now();
+    let mut tries = Instant::now() - Duration::from_secs(10);
+    let mut quiet = Instant::now();
+    let (mut lead, mut lead_rate) = (Lead::new(48000, Instant::now()), 48000);
     while !stop.load(Ordering::Acquire) {
         // Open each missing input again, each second.
         if ins.iter().any(|i| !i.src.is_empty() && i.r.is_none()) && tries.elapsed() >= Duration::from_secs(1) {
-            tries = std::time::Instant::now();
+            tries = Instant::now();
             let mut why = Vec::new();
             for (k, i) in ins.iter_mut().enumerate() {
                 if i.src.is_empty() || i.r.is_some() {
@@ -119,10 +142,9 @@ fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
             open_out(id, p, &ins[..2]);
             lock(p).error = why.join("; ");
         }
-        // The clock is the first live input. The other input gives what it has; the rest is silence. The key is
-        // never the clock.
-        let lead = ins[..2].iter().position(|i| i.r.is_some());
-        let Some(lead) = lead else {
+        // The clock is an input that runs in real time, else the wall clock. The other input gives what it has; the
+        // rest is silence. The key is never the clock.
+        if ins[..2].iter().all(|i| i.r.is_none()) {
             // Nothing comes in: write silence at the rate of the flow, so that the output is always there.
             if lock(p).out.is_none() {
                 open_silent(id, p);
@@ -130,7 +152,8 @@ fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
             let (out, ch, rate) = { let g = lock(p); (g.out.clone(), g.channels.max(1), g.rate.max(1)) };
             let n = (rate as f64 * quiet.elapsed().as_secs_f64()) as usize;
             if n > 0 {
-                quiet = std::time::Instant::now();
+                // The part of a frame that is left stays in the clock: else the output slips 50 ms each 15 s or so.
+                quiet = if n < MAX_BLOCK { quiet + Duration::from_secs_f64(n as f64 / rate as f64) } else { Instant::now() };
                 if let Some(f) = out {
                     wbs_mxl::write_planar(&f, &vec![vec![0.0f64; n.min(MAX_BLOCK)]; ch]);
                 }
@@ -140,17 +163,20 @@ fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
             }
             std::thread::sleep(Duration::from_millis(5));
             continue;
-        };
-        quiet = std::time::Instant::now();
-        let n = ins[lead].avail();
+        }
+        quiet = Instant::now();
+        let rate = lock(p).rate.max(1);
+        if rate != lead_rate {
+            (lead, lead_rate) = (Lead::new(rate, Instant::now()), rate);
+        }
+        let n = frames(&mut ins[..2], &mut lead, Instant::now());
         if n == 0 {
             std::thread::sleep(Duration::from_millis(5));
             continue;
         }
         let blocks: Vec<Vec<Vec<f32>>> = ins
             .iter_mut()
-            .enumerate()
-            .map(|(k, i)| if k == lead { i.take(n) } else { let a = i.avail().min(n); i.take(a) })
+            .map(|i| { let a = i.avail().min(n); i.take(a) })
             .collect();
         let (out, ch) = {
             let mut g = lock(p);
@@ -218,7 +244,8 @@ fn worker(id: &str, p: &Shared, stop: &AtomicBool) {
         if let Some(f) = out {
             wbs_mxl::write_planar(&f, &ch);
         }
-        std::thread::sleep(Duration::from_millis(2));
+        // On the wall clock (no input runs) a pass each 5 ms is enough.
+        std::thread::sleep(Duration::from_millis(if lead.at().is_some() { 2 } else { 5 }));
     }
 }
 
@@ -261,4 +288,44 @@ fn open_out(id: &str, p: &Shared, ins: &[In]) {
     g.channels = ch;
     g.rate = rate;
     g.out = Some(f);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first input is fed by the output of the mixer itself: the output runs on, in real time, with and
+    /// without another input (Ward-Beck-Audio-Tap#52).
+    #[test]
+    fn an_input_fed_by_its_own_output_does_not_stop_the_mixer() {
+        let dir = std::env::temp_dir().join(format!("wbs-p160-loop-{}", std::process::id()));
+        let flow = |id: &str| {
+            let f = Arc::new(MxlFlow::new(&dir.to_string_lossy(), "dom", id, id, 48000, 1, 480_000, 256, "rack"));
+            f.set_clock_locked(false);
+            f.birth();
+            f
+        };
+        let (out, src) = (flow("out"), flow("src"));
+        let mut ins: Vec<In> = [&out, &src].iter().map(|f| In { src: f.flow_id.clone(), r: Some(Reader::Own((*f).clone())), cursor: 0 }).collect();
+        let t0 = Instant::now();
+        let mut lead = Lead::new(48000, t0);
+        let mut all = 0;
+        // 5 s in steps of 5 ms; the other input comes after the first second.
+        for k in 1..=1000u64 {
+            if k > 200 {
+                wbs_mxl::write_planar(&src, &[vec![0.5; 240]]);
+            }
+            let n = frames(&mut ins, &mut lead, t0 + Duration::from_millis(5 * k));
+            for i in ins.iter_mut() {
+                let a = i.avail().min(n);
+                i.cursor = (i.cursor + a) % 480_000;
+            }
+            if n > 0 {
+                wbs_mxl::write_planar(&out, &[vec![0.0; n]]);
+            }
+            all += n;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(all.abs_diff(5 * 48000) < 12_000, "{all} frames in 5 s");
+    }
 }
