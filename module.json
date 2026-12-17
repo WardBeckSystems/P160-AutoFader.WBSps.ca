@@ -1,0 +1,43 @@
+{
+  "modules": [
+    {
+      "model": "POD16",
+      "name": "AutoFader",
+      "foot": "Stereo Fader",
+      "does": "FADES BETWEEN TWO INPUTS",
+      "view": "p160",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/P160.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
+      "engine": { "plugin": "pods", "device": "POD16.*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK two sources at the top screens.",
+        "PUSH MANUAL until its lamp lights.",
+        "PUSH LOG, CROSS or V for the TRANSITION.",
+        "TURN FADE TIME to set the length.",
+        "PUSH the red key under the right lamp.",
+        "WATCH that lamp light. INPUT 2 plays."
+      ]
+    },
+    {
+      "model": "POD16",
+      "name": "AutoFader Faders",
+      "foot": "Fader",
+      "does": "FADES THE TWO INPUTS BY HAND",
+      "view": "p160",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/P160.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
+      "engine": { "plugin": "pods", "device": "POD16.*" },
+      "io": { "in": "audio", "out": "audio" },
+      "guide": [
+        "PICK two sources on the POD16 beside it.",
+        "SLIDE fader 1 down. INPUT 1 fades out.",
+        "SLIDE fader 2 up. INPUT 2 fades in.",
+        "PUSH the bottom screw to open the meters.",
+        "WATCH the bars of INPUT 2 and OUTPUT."
+      ]
+    }
+  ]
+}

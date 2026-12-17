@@ -8,7 +8,7 @@
  *           other input up and the input on air half way down. INPUT 1 / INPUT 2: fade to that input. The lamps are
  *           as on the POD16: on = in. Below it: the two receivers (any MXL flow, 1 … 64 channels) and its output.
  *   FADER   Two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one then the other"), off
- *           at the bottom, unity at the top, on the law of the POD16. The caps follow the fade of the POD16. A hand
+ *           at the bottom, unity at the −15 mark, 15 dB more at the top, on the law of the POD16. The caps follow the fade of the POD16. A hand
  *           on either takes both. An INPUT key or DUCK gives them back.
  *
  * Each module has its own file (POD16.ts, FADER.ts). The parts that they share are in kit.ts. pods.ts is the client
@@ -124,7 +124,7 @@ export class P160View {
     }
     if (el.matches('input[data-pod-fader-in]')) {
       const k = h.dataset.podFaderK === '1' ? 1 : 0;
-      return at(`fader${k + 1}`, +(+(el as HTMLInputElement).value).toFixed(3), p.hands ? p.hands[k].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity); null: back to the keys', `FADER ${k + 1}`);
+      return at(`fader${k + 1}`, +(+(el as HTMLInputElement).value).toFixed(3), p.hands ? p.hands[k].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity) … 1.312 (+15 dB); null: back to the keys', `FADER ${k + 1}`);
     }
     const key = h.dataset.irKey;
     if (key === 'time_s') return at('time_s', +p.time_s.toFixed(3), FADE_TIME.fmt!(p.time_s), '0.01 … 10 s (log)', 'FADE TIME');

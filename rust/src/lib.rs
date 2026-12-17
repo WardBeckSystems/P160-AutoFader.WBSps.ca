@@ -12,7 +12,7 @@
 //!   CROSS FADE  A linear voltage cross fade (linear_table).
 //!   V-FADE      A linear dB V-fade: the outgoing input fades out, then the incoming fades in (xdb_table).
 //!   INPUT 1 / 2 Fades to that input.
-//!   FADE TIME   The transition, CUT (10 ms) … 2 s.
+//!   FADE TIME   The transition, CUT (10 ms) … 10 s.
 //!   DUCK        A half-way fade (user, 2026-12-04: "a Duck like a half way fade"). The other input comes fully up.
 //!               The input on air goes only half way down its law (LOG / V: −24 dB, CROSS: −6 dB). Push again to go
 //!               back.
@@ -21,18 +21,35 @@
 //!               air goes half way down the law of the mode (LOG / V −24 dB, CROSS −6 dB), and the interrupt is heard
 //!               on top. It goes down in CUT (10 ms) and comes back up in the FADE TIME.
 //!   FADER       The side module: two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one
-//!               then the other"), each 0 (off) … 1 (unity) on the law of the mode. A move of either takes both by
+//!               then the other"), each 0 (off) … 1 (unity) … 1.312 (+15 dB) on the law of the mode. A move of either takes both by
 //!               hand (fader1 / fader2); an INPUT key or DUCK gives them back to the POD16. The older one-fader
 //!               cross fade (fader: 0 INPUT 1 … 1 INPUT 2) still works through the API.
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool, fader?: 0…1|null, fader1?: 0…1|null, fader2?: 0…1|null, time_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
 //! Files: this file holds the POD16 state and the ids. law.rs has the fade laws. worker.rs is the audio thread.
 //! api.rs answers /api/pods. store.rs keeps pods.json. plugin.rs plugs it all into the Tap.
+//!
+//! # Build with it
+//!
+//! The fade laws run alone, with no Tap: move the two faders a sample at a time, and take the gain of each.
+//!
+//! ```
+//! use wbs_pods::{advance, gain, targets, Mode};
+//!
+//! let mode = Mode::Cross;
+//! let mut faders = targets(1, false); // INPUT 1 is up
+//! let step = 1.0 / (0.5 * 48_000.0); // FADE TIME 0.5 s at 48 kHz
+//! for _ in 0..12_000 {
+//!     advance(mode, &mut faders, targets(2, false), step); // fade to INPUT 2
+//! }
+//! let (one, two) = (gain(mode, faders[0]), gain(mode, faders[1]));
+//! assert!((one - 0.5).abs() < 1e-6 && (two - 0.5).abs() < 1e-6); // half way after 0.25 s
+//! ```
 
 mod api;
 mod law;
@@ -40,7 +57,7 @@ mod plugin;
 mod store;
 mod worker;
 pub use api::{devices, post, status};
-pub use law::{advance, fader_targets, gain, targets, Mode, KEY_DB, KEY_HOLD_S, TIME_MAX, TIME_MIN};
+pub use law::{advance, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DB, KEY_DB, KEY_HOLD_S, TIME_MAX, TIME_MIN};
 pub use plugin::plug;
 
 use serde_json::{json, Value};

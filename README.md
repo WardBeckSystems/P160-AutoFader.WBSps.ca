@@ -49,12 +49,22 @@ GET  /api/pods   {pods: {<id>: {id, in1, in2, in1_label, in2_label, mode, manual
                   keyed, duck_in_dbfs, fader, hands, time_s, faders, fading, gain_db, channels, rate, out_flow, out_label,
                   in1_dbfs, in2_dbfs, out_dbfs, error}}, time_range, modes, max_channels}
 POST /api/pods   {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool,
-                  fader?: 0…1|null, fader1?: 0…1|null, fader2?: 0…1|null, time_s?}
+                  fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?}
 ```
 
 The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in `pods.json` next to its log. The registry parameters
 (IS-07, IS-12, the API card, LOGIC) are `pods/<n>/mode`, `manual`, `input`, `input/1`, `input/2`, `duck`, `time`,
 `fader`, `fader1`, `fader2`, `in1`, `in2` and `duck_in`.
+
+A fader value of 1 is unity, and 1.312 is the top (+15 dB).
+
+## Reuse it
+
+- **In another program:** use the crate `wbs-pods`. Its fade laws (`gain`, `targets`, `advance`) are plain functions, with
+  no flows, files or threads. The top of [rust/src/lib.rs](rust/src/lib.rs) has an example that runs as a test. The crate
+  builds in the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap).
+- **From a control system:** use the API above, or the same settings as parameters.
+- **On the next bucket:** pick `wbs-pod-pod16`, `wbs-pod-pod16-2` … on any input selector.
 
 ## Files
 
@@ -73,6 +83,7 @@ The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in `pods.json` next 
 | `rust/src/store.rs` | `pods.json`: save and restore |
 | `rust/src/plugin.rs` | Plugs the rack into the Tap: routes, devices, signal path, parameters |
 | `rust/build.rs` | Writes the endpoint catalogue of the plugin |
+| `module.json` | The card of each face: what it does, its engine and its steps. The board behind the model number and the checks read it |
 | `test/module-test.json` | The view, the models, the crate and the API keys that `tools/module-test.mjs` checks |
 
 The panel parts come from the XTM's `src/modules/insert-rack.ts`. The fader slot and cap come from

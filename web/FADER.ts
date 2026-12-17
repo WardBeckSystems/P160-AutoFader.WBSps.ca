@@ -1,7 +1,7 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
  * The face of the FADER in the P160 rack, the side module of the POD16: two faders, INPUT 1 then INPUT 2, each off at
- * the bottom and unity at the top (user, 2026-12-13: "these need two faders... one then the other"). The DUCKER and
+ * the bottom and unity at the −15 mark (user, 2026-12-13: "these need two faders... one then the other"). The DUCKER and
  * the bars are below it.
  *
  * Why a separate file: each module face has its own file. Used by: index.ts.
