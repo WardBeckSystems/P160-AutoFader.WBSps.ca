@@ -56,8 +56,8 @@ Open the XTM at [#p160](https://xtm.wbsps.ca/#p160). The [Ward-Beck Audio Tap](h
 2. PUSH MANUAL until its lamp lights.
 3. PUSH LOG, CROSS or V for the TRANSITION.
 4. TURN FADE TIME to set the length.
-5. PUSH the red key under the right lamp.
-6. WATCH that lamp light. Input 2 plays.
+5. PUSH the red key at the bottom right.
+6. WATCH its lamp light: input 2 plays.
 
 **POD16 AutoFader Faders**
 
