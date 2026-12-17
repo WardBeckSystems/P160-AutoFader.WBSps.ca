@@ -17,7 +17,7 @@
         "PUSH LOG, CROSS or V for the TRANSITION.",
         "TURN FADE TIME to set the length.",
         "PUSH the red key under the right lamp.",
-        "WATCH that lamp light. INPUT 2 plays."
+        "WATCH that lamp light. Input 2 plays."
       ]
     },
     {
@@ -33,10 +33,10 @@
       "io": { "in": "audio", "out": "audio" },
       "guide": [
         "PICK two sources on the POD16 beside it.",
-        "SLIDE fader 1 down. INPUT 1 fades out.",
-        "SLIDE fader 2 up. INPUT 2 fades in.",
+        "SET fader 1 down. Input 1 fades out.",
+        "SET fader 2 up. Input 2 fades in.",
         "PUSH the bottom screw to open the meters.",
-        "WATCH the bars of INPUT 2 and OUTPUT."
+        "WATCH the bars of input 2 and output."
       ]
     }
   ]
