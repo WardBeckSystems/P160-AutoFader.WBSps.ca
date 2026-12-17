@@ -8,7 +8,7 @@
       "view": "p160",
       "archive": { "repo": "WardBeckSystems/PRODUCTS.PODS", "path": "POD16" },
       "from": null,
-      "core": { "repo": "WardBeckSystems/P160.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
+      "core": { "repo": "WardBeckSystems/P160-AutoFader.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
       "engine": { "plugin": "pods", "device": "POD16.*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [
@@ -28,7 +28,7 @@
       "view": "p160",
       "archive": { "repo": "WardBeckSystems/PRODUCTS.PODS", "path": "POD16" },
       "from": null,
-      "core": { "repo": "WardBeckSystems/P160.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
+      "core": { "repo": "WardBeckSystems/P160-AutoFader.WBSps.ca", "path": "rust/src", "crate": "wbs-pods" },
       "engine": { "plugin": "pods", "device": "POD16.*" },
       "io": { "in": "audio", "out": "audio" },
       "guide": [

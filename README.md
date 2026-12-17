@@ -1,10 +1,10 @@
-# P160.WBSps.ca: the AUTOFADER (P160) bucket
+# P160-AutoFader.WBSps.ca: the AUTOFADER (P160) bucket
 
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **POD16 AutoFader** | FADES BETWEEN TWO INPUTS | [#p160](https://xtm.wbsps.ca/#p160) | [POD16](https://github.com/WardBeckSystems/PRODUCTS.PODS/tree/main/POD16) | [wbs-pods](https://github.com/WardBeckSystems/P160.WBSps.ca/tree/main/rust/src) |
-| **POD16 AutoFader Faders** | FADES THE TWO INPUTS BY HAND | [#p160](https://xtm.wbsps.ca/#p160) | [POD16](https://github.com/WardBeckSystems/PRODUCTS.PODS/tree/main/POD16) | [wbs-pods](https://github.com/WardBeckSystems/P160.WBSps.ca/tree/main/rust/src) |
+| **POD16 AutoFader** | FADES BETWEEN TWO INPUTS | [#p160](https://xtm.wbsps.ca/#p160) | [POD16](https://github.com/WardBeckSystems/PRODUCTS.PODS/tree/main/POD16) | [wbs-pods](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tree/main/rust/src) |
+| **POD16 AutoFader Faders** | FADES THE TWO INPUTS BY HAND | [#p160](https://xtm.wbsps.ca/#p160) | [POD16](https://github.com/WardBeckSystems/PRODUCTS.PODS/tree/main/POD16) | [wbs-pods](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 The P160 bucket of the Ward-Beck XTM: five POD16 stereo audio faders (shown as **AutoFader**), each with its fader
@@ -222,7 +222,7 @@ All of them, with their values now: `GET /api/params`.
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-pods`](https://github.com/WardBeckSystems/P160.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-pods`](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tree/main/rust/src)
 
 | Public item | What it does |
 |---|---|
