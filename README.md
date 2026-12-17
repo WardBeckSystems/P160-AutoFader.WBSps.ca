@@ -101,7 +101,7 @@ the Tap, the modules are dim. The bucket polls and draws only while it shows.
 | POD16 | in | `wbs-coms-mic1`, `wbs-coms-mic2`, `wbs-coms-mic3`, `wbs-coms-mic4`, `wbs-coms-mic5`, `wbs-coms-mic6`, `wbs-coms-mic7`, `wbs-coms-mic8` | 1, 2 | 48000 Hz |
 | POD16 | out | `wbs-pod-pod16`, `wbs-pod-pod16-<n>` | 1, 2 | 48000 Hz |
 
-Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `pods/1/time` is `GetPods1Time` and `SetPods1Time`.
+Control by a protocol: each line of [Parameters](#parameters) has the same path in NMOS IS-12, NMOS IS-07 (a tally), Ember+ and SMPTE ST 2138. By RPC, `pods/1/time` is `GetPods1Time` and `SetPods1Time`; by OSC, the address `/pods/1/time`.
 <!-- /made:io -->
 
 ## API
