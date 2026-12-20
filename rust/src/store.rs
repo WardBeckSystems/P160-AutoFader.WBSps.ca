@@ -3,7 +3,7 @@
 //!
 //! Why a separate file: the disk is one job. Used by: api.rs (`save` after each POST), lib.rs (`restore` at the start).
 
-use crate::law::{Mode, TIME_MAX, TIME_MIN};
+use crate::law::{Mode, LONGEST_TIME, SHORTEST_TIME};
 use crate::worker::run;
 use crate::{pod, state};
 use wbs_rackio::lock;
@@ -19,20 +19,20 @@ fn file() -> PathBuf {
 ///
 /// Why: the POD16s must come back as they were after a restart of the Tap.
 pub(crate) fn save() {
-    let s = lock(state());
-    let m: Map<String, Value> = s
+    let all = lock(state());
+    let saved: Map<String, Value> = all
         .iter()
-        .map(|(id, p)| {
-            let g = lock(p);
-            (id.clone(), json!({"in1": g.inputs[0], "in2": g.inputs[1], "duck_in": g.key, "mode": g.mode.name(), "manual": g.manual, "select": g.select, "duck": g.duck, "time_s": g.time_s}))
+        .map(|(id, shared)| {
+            let pod = lock(shared);
+            (id.clone(), json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds}))
         })
         .collect();
-    let f = file();
-    if let Some(d) = f.parent() {
-        let _ = std::fs::create_dir_all(d);
+    let path = file();
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
     }
-    if let Err(e) = std::fs::write(&f, serde_json::to_string_pretty(&Value::Object(m)).unwrap_or_default()) {
-        wbs_log::warn("pods", &format!("could not save {}: {e}", f.display()));
+    if let Err(error) = std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(saved)).unwrap_or_default()) {
+        wbs_log::warn("pods", &format!("could not save {}: {error}", path.display()));
     }
 }
 
@@ -42,20 +42,20 @@ pub(crate) fn save() {
 pub(crate) fn restore() {
     let Ok(text) = std::fs::read_to_string(file()) else { return };
     let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) else { return };
-    for (id, v) in saved {
-        let Ok(p) = pod(&id) else { continue };
+    for (id, value) in saved {
+        let Ok(shared) = pod(&id) else { continue };
         {
-            let mut g = lock(&p);
-            let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-            g.inputs = [s("in1"), s("in2")];
-            g.key = s("duck_in");
-            g.mode = Mode::parse(&s("mode")).unwrap_or(Mode::Log);
-            g.manual = v.get("manual").and_then(Value::as_bool).unwrap_or(true);
-            g.select = if v.get("select").and_then(Value::as_u64) == Some(2) { 2 } else { 1 };
-            g.time_s = v.get("time_s").and_then(Value::as_f64).unwrap_or(1.0).clamp(TIME_MIN, TIME_MAX);
-            g.duck = v.get("duck").and_then(Value::as_bool).unwrap_or(false);
-            g.a = g.target();
+            let mut pod = lock(&shared);
+            let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default().to_string();
+            pod.inputs = [text("in1"), text("in2")];
+            pod.key = text("duck_in");
+            pod.mode = Mode::parse(&text("mode")).unwrap_or(Mode::Log);
+            pod.manual = value.get("manual").and_then(Value::as_bool).unwrap_or(true);
+            pod.select = if value.get("select").and_then(Value::as_u64) == Some(2) { 2 } else { 1 };
+            pod.time_seconds = value.get("time_s").and_then(Value::as_f64).unwrap_or(1.0).clamp(SHORTEST_TIME, LONGEST_TIME);
+            pod.duck = value.get("duck").and_then(Value::as_bool).unwrap_or(false);
+            pod.faders = pod.target();
         }
-        run(&id, &p);
+        run(&id, &shared);
     }
 }

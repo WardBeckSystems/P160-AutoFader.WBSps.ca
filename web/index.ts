@@ -6,10 +6,11 @@
  *   POD16   MANUAL: the INPUT keys select (off: locked out). LOG FADE, CROSS FADE, V-FADE: the law of the
  *           transition. FADE TIME: CUT … 10SEC. DUCK: a half-way fade (user: "a Duck like a half way fade"): the
  *           other input up and the input on air half way down. INPUT 1 / INPUT 2: fade to that input. The lamps are
- *           as on the POD16: on = in. Below it: the two receivers (any MXL flow, 1 … 64 channels) and its output.
+ *           as on the POD16: on = in. Below it: the two receivers (any MXL (Media eXchange Layer) flow, 1 … 64
+ *           channels) and its output.
  *   FADER   Two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one then the other"), off
- *           at the bottom, unity at the −15 mark, 15 dB more at the top, on the law of the POD16. The caps follow the fade of the POD16. A hand
- *           on either takes both. An INPUT key or DUCK gives them back.
+ *           at the bottom, unity at the −15 mark, 15 decibels more at the top, on the law of the POD16. The caps
+ *           follow the fade of the POD16. A hand on either takes both. An INPUT key or DUCK gives them back.
  *
  * Each module has its own file (POD16.ts, FADER.ts). The parts that they share are in kit.ts. pods.ts is the client
  * of the TAP. The TAP does the audio (crate wbs-pods → /api/pods, flows wbs-pod-pod16 …). Without the TAP, the
@@ -34,10 +35,10 @@ import { capOf, faderAt, faderHtml, tapes } from './FADER';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 
 /** The ids of the five POD16s: POD16, POD16.2 … POD16.5. Why: the rack draws a POD16 and its fader for each. */
-export const P160_IDS = [1, 2, 3, 4, 5].map((n) => (n === 1 ? 'POD16' : `POD16.${n}`));
+export const P160_IDS = [1, 2, 3, 4, 5].map((number) => (number === 1 ? 'POD16' : `POD16.${number}`));
 
-/** Gives the height of a bar for a level in dBFS (−60 … 0 dBFS → 0 … 100 %). */
-const barH = (db: number) => `${Math.max(0, Math.min(100, ((db + 60) / 60) * 100)).toFixed(0)}%`;
+/** Gives the height of a bar for a level in decibels full scale (−60 … 0 → 0 … 100 %). */
+const barHeight = (decibels: number) => `${Math.max(0, Math.min(100, ((decibels + 60) / 60) * 100)).toFixed(0)}%`;
 
 /** Draws one POD16 and its fader: two modules, each a slot with its receivers below it. */
 const pairHtml = (id: string): string => pod16Html(id) + faderHtml(id);
@@ -49,47 +50,47 @@ export class P160View {
   /** The answer count and the rack element of the last paint. Why: paint only when one of them changed. */
   private stamp = -1;
   private drawn: Element | null = null;
-  constructor(private el: HTMLElement) {}
+  constructor(private element: HTMLElement) {}
 
   /** Draws the rack and adds the listeners and the frame loop. Why: the view is lazy: it polls and draws only while it shows. */
   build(): this {
     installKnobDefs();
-    const seen = this.el; // Lazy: poll and draw only while it shows.
+    const seen = this.element; // Lazy: poll and draw only while it shows.
     pods.onChange(() => this.render());
     pods.watch(seen);
     racks.onChange(drawWhenShown(seen, () => this.render())); // The flows that the receivers offer.
     racks.watch(seen);
     this.render();
-    this.el.addEventListener('click', (e) => this.click(e));
-    registerApiHover((el) => this.apiOf(el));
-    this.el.addEventListener('change', (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLSelectElement>('select[data-pod-rx]');
-      if (t) pods.set(t.dataset.podRx!, { [t.dataset.podIn!]: t.value });
+    this.element.addEventListener('click', (event) => this.click(event));
+    registerApiHover((element) => this.apiOf(element));
+    this.element.addEventListener('change', (event) => {
+      const pick = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-pod-rx]');
+      if (pick) pods.set(pick.dataset.podRx!, { [pick.dataset.podIn!]: pick.value });
     });
-    this.el.addEventListener('input', (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
-      if (!t) return;
-      const id = t.dataset.podFaderIn!;
+    this.element.addEventListener('input', (event) => {
+      const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
+      if (!range) return;
+      const id = range.dataset.podFaderIn!;
       this.held.add(id);
-      t.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', t.value);
-      pods.set(id, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: faderAt(+t.value) });
+      range.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', range.value);
+      pods.set(id, { [range.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: faderAt(+range.value) });
     });
-    const letGo = (e: Event) => { const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]'); if (t) this.held.delete(t.dataset.podFaderIn!); };
-    this.el.addEventListener('pointerup', letGo);
-    this.el.addEventListener('change', letGo);
-    this.el.addEventListener('dblclick', (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
-      // CTRL + click: this fader to unity (src/modules/ctrl-reset.ts). Double-click: back to the keys.
-      if (t && (e as MouseEvent & { unity?: boolean }).unity) { pods.set(t.dataset.podFaderIn!, { [t.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: 1 }); return; }
-      if (t) { const id = t.dataset.podFaderIn!; pods.set(id, { select: pods.of(id).select }); }
+    const letGo = (event: Event) => { const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]'); if (range) this.held.delete(range.dataset.podFaderIn!); };
+    this.element.addEventListener('pointerup', letGo);
+    this.element.addEventListener('change', letGo);
+    this.element.addEventListener('dblclick', (event) => {
+      const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
+      // Control + click: this fader to unity (src/modules/ctrl-reset.ts). Double-click: back to the keys.
+      if (range && (event as MouseEvent & { unity?: boolean }).unity) { pods.set(range.dataset.podFaderIn!, { [range.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: 1 }); return; }
+      if (range) { const id = range.dataset.podFaderIn!; pods.set(id, { select: pods.of(id).select }); }
     });
-    this.el.addEventListener('pointerdown', (e) => this.drag(e));
-    this.el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    this.element.addEventListener('pointerdown', (event) => this.drag(event));
+    this.element.addEventListener('wheel', (event) => this.wheel(event), { passive: false });
     // Lazy: a frame loop only while it shows. It paints only when the TAP gave a new answer, or the rack was drawn again.
     shownFrames(seen, () => {
-      if (pods.stamp === this.stamp && this.el.firstElementChild === this.drawn) return;
+      if (pods.stamp === this.stamp && this.element.firstElementChild === this.drawn) return;
       this.stamp = pods.stamp;
-      this.drawn = this.el.firstElementChild;
+      this.drawn = this.element.firstElementChild;
       this.paint();
     });
     return this;
@@ -97,125 +98,125 @@ export class P160View {
 
   /** Draws the rack again, but not while a tape, a knob or a fader is in use. */
   private render(): void {
-    if (tapeBusy(this.el)) return;
+    if (tapeBusy(this.element)) return;
     if (this.dragging || this.held.size) return; // The knob or fader in the hand keeps its element.
     installPgDefs();
     // Only the modules that changed are drawn again (src/modules/rack-patch.ts).
-    patchRack(this.el, `<div class="wbs-bay ir-bay p160-bay">${P160_IDS.map(pairHtml).join('')}</div>`);
+    patchRack(this.element, `<div class="wbs-bay ir-bay p160-bay">${P160_IDS.map(pairHtml).join('')}</div>`);
   }
 
-  /** Gives the API call of a POD16 control, for the card that a resting pointer opens (src/app/api-hover.ts). */
-  private apiOf(el: Element): ApiTarget | null {
-    if (!this.el.contains(el)) return null;
-    const h = el as HTMLElement;
-    const id = h.dataset?.irMod ?? h.dataset?.podRx ?? h.dataset?.podFaderIn;
+  /** Gives the API (Application Programming Interface) call of a POD16 control, for the card that a resting pointer opens (src/app/api-hover.ts). */
+  private apiOf(element: Element): ApiTarget | null {
+    if (!this.element.contains(element)) return null;
+    const html = element as HTMLElement;
+    const id = html.dataset?.irMod ?? html.dataset?.podRx ?? html.dataset?.podFaderIn;
     if (!id || !id.startsWith('POD16')) return null;
-    const p = pods.of(id);
-    const n = id.split('.')[1];
-    const module = `AutoFader${n ? ` #${n}` : ''}`;
+    const pod = pods.of(id);
+    const number = id.split('.')[1];
+    const module = `AutoFader${number ? ` #${number}` : ''}`;
     const does = 'Two MXL receivers into one transmitter (wbs-pod-…): LOG / CROSS / V-FADE, CUT … 10 s, DUCK, a DUCKER interrupt';
     const at = (key: string, value: unknown, shown: string, range: string, control: string): ApiTarget =>
       ({ module, does, control, value: shown, range, method: 'POST', path: '/api/pods', body: { id, [key]: value }, read: `/api/pods → pods["${id}"].${key}` });
-    if (el.matches('select[data-pod-rx]')) {
-      const k = h.dataset.podIn as 'in1' | 'in2' | 'duck_in';
-      const name = k === 'in1' ? 'INPUT 1' : k === 'in2' ? 'INPUT 2' : 'DUCKER (interrupt)';
-      const lbl = k === 'in1' ? p.in1_label : k === 'in2' ? p.in2_label : p.duck_in_label;
-      return at(k, (el as HTMLSelectElement).value || '<flow id>', lbl || p[k] || 'nothing', 'any MXL flow: GET /api/racks/flows', name);
+    if (element.matches('select[data-pod-rx]')) {
+      const field = html.dataset.podIn as 'in1' | 'in2' | 'duck_in';
+      const name = field === 'in1' ? 'INPUT 1' : field === 'in2' ? 'INPUT 2' : 'DUCKER (interrupt)';
+      const label = field === 'in1' ? pod.in1_label : field === 'in2' ? pod.in2_label : pod.duck_in_label;
+      return at(field, (element as HTMLSelectElement).value || '<flow id>', label || pod[field] || 'nothing', 'any MXL flow: GET /api/racks/flows', name);
     }
-    if (el.matches('input[data-pod-fader-in]')) {
-      const k = h.dataset.podFaderK === '1' ? 1 : 0;
-      return at(`fader${k + 1}`, +(+(el as HTMLInputElement).value).toFixed(3), p.hands ? p.hands[k].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity) … 1.312 (+15 dB); null: back to the keys', `FADER ${k + 1}`);
+    if (element.matches('input[data-pod-fader-in]')) {
+      const fader = html.dataset.podFaderK === '1' ? 1 : 0;
+      return at(`fader${fader + 1}`, +(+(element as HTMLInputElement).value).toFixed(3), pod.hands ? pod.hands[fader].toFixed(3) : 'the POD16 has it', '0 (off) … 1 (unity) … 1.312 (+15 dB); null: back to the keys', `FADER ${fader + 1}`);
     }
-    const key = h.dataset.irKey;
-    if (key === 'time_s') return at('time_s', +p.time_s.toFixed(3), FADE_TIME.fmt!(p.time_s), '0.01 … 10 s (log)', 'FADE TIME');
-    if (key === 'manual') return at('manual', !p.manual, String(p.manual), 'true | false', 'MANUAL');
-    if (key === 'mode') { const m = MODES[+(h.dataset.irVal ?? 0)]; return at('mode', m, p.mode, 'log | cross | v', `${m.toUpperCase()} FADE`); }
-    if (key === 'duck') return at('duck', !p.duck, String(p.duck), 'true | false (MANUAL on)', 'DUCK');
-    if (key === 'select') return at('select', +(h.dataset.irVal ?? 1), `INPUT ${p.select}`, '1 | 2 (MANUAL on)', `INPUT ${h.dataset.irVal ?? 1}`);
+    const key = html.dataset.irKey;
+    if (key === 'time_s') return at('time_s', +pod.time_s.toFixed(3), FADE_TIME.fmt!(pod.time_s), '0.01 … 10 s (log)', 'FADE TIME');
+    if (key === 'manual') return at('manual', !pod.manual, String(pod.manual), 'true | false', 'MANUAL');
+    if (key === 'mode') { const mode = MODES[+(html.dataset.irVal ?? 0)]; return at('mode', mode, pod.mode, 'log | cross | v', `${mode.toUpperCase()} FADE`); }
+    if (key === 'duck') return at('duck', !pod.duck, String(pod.duck), 'true | false (MANUAL on)', 'DUCK');
+    if (key === 'select') return at('select', +(html.dataset.irVal ?? 1), `INPUT ${pod.select}`, '1 | 2 (MANUAL on)', `INPUT ${html.dataset.irVal ?? 1}`);
     return null;
   }
 
   /** Handles a click on a key: MANUAL, a mode, DUCK or an INPUT key (DUCK and INPUT only with MANUAL on). */
-  private click(e: Event): void {
-    if (rxScrewClick(e)) return;
-    if (this.tape(e)) return;
-    const t = (e.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
-    if (!t) return;
-    const id = t.dataset.irMod!, key = t.dataset.irKey!, p = pods.of(id);
-    if (key === 'manual') pods.set(id, { manual: !p.manual });
-    else if (key === 'mode') pods.set(id, { mode: MODES[+t.dataset.irVal!] });
-    else if (key === 'duck') { if (p.manual) pods.set(id, { duck: !p.duck }); }
-    else if (key === 'select') { if (p.manual) pods.set(id, { select: +t.dataset.irVal! }); }
+  private click(event: Event): void {
+    if (rxScrewClick(event)) return;
+    if (this.tape(event)) return;
+    const button = (event.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
+    if (!button) return;
+    const id = button.dataset.irMod!, key = button.dataset.irKey!, pod = pods.of(id);
+    if (key === 'manual') pods.set(id, { manual: !pod.manual });
+    else if (key === 'mode') pods.set(id, { mode: MODES[+button.dataset.irVal!] });
+    else if (key === 'duck') { if (pod.manual) pods.set(id, { duck: !pod.duck }); }
+    else if (key === 'select') { if (pod.manual) pods.set(id, { select: +button.dataset.irVal! }); }
     this.render();
   }
 
   /** Handles a click on the tape of a fader: opens it to write, colour or draw on it (src/modules/masking-tape.ts). */
-  private tape(e: Event): boolean {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('.p160-tape[data-mtape]');
-    if (!t) return false;
-    e.preventDefault();
-    e.stopPropagation();
-    editTape(t, tapes, () => this.render(), 16);
+  private tape(event: Event): boolean {
+    const tape = (event.target as HTMLElement).closest<HTMLElement>('.p160-tape[data-mtape]');
+    if (!tape) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    editTape(tape, tapes, () => this.render(), 16);
     return true;
   }
 
-  /** Turns the FADE TIME knob to place `t` (0 … 1), sends it and turns the knob at once. */
-  private turn(knob: HTMLElement, t: number): void {
+  /** Turns the FADE TIME knob to place `place` (0 … 1), sends it and turns the knob at once. */
+  private turn(knob: HTMLElement, place: number): void {
     const id = knob.dataset.irMod!;
-    const v = fromT(FADE_TIME, Math.max(0, Math.min(1, t)));
-    if (v === pods.of(id).time_s || pods.set(id, { time_s: v })) return;
-    knob.querySelectorAll('.ir-rot').forEach((g) => g.setAttribute('transform', `rotate(${(-150 + 300 * toT(FADE_TIME, v)).toFixed(1)})`));
-    knob.title = `FADE TIME ${FADE_TIME.fmt!(v)}`;
+    const seconds = fromT(FADE_TIME, Math.max(0, Math.min(1, place)));
+    if (seconds === pods.of(id).time_s || pods.set(id, { time_s: seconds })) return;
+    knob.querySelectorAll('.ir-rot').forEach((group) => group.setAttribute('transform', `rotate(${(-150 + 300 * toT(FADE_TIME, seconds)).toFixed(1)})`));
+    knob.title = `FADE TIME ${FADE_TIME.fmt!(seconds)}`;
   }
 
-  /** Turns FADE TIME by the drag law (src/modules/knob-drag.ts): up / down, 200 px for the full travel. */
-  private drag(e: PointerEvent): void {
-    const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
+  /** Turns FADE TIME by the drag law (src/modules/knob-drag.ts): up / down, 200 pixels for the full travel. */
+  private drag(event: PointerEvent): void {
+    const knob = (event.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
     this.dragging = true;
-    knobDragT(e, knob, FADE_TIME, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s), (t) => this.turn(knob, t), () => { this.dragging = false; this.render(); });
+    knobDragT(event, knob, FADE_TIME, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s), (place) => this.turn(knob, place), () => { this.dragging = false; this.render(); });
   }
 
   /** Turns FADE TIME by the wheel: 1 % a notch. */
-  private wheel(e: WheelEvent): void {
-    const knob = (e.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
+  private wheel(event: WheelEvent): void {
+    const knob = (event.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
-    e.preventDefault();
-    const d = wheelT(e, FADE_TIME);
-    if (d) this.turn(knob, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s) + d);
+    event.preventDefault();
+    const change = wheelT(event, FADE_TIME);
+    if (change) this.turn(knob, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s) + change);
   }
 
   /** Paints the lamps, the caps of the faders (they follow the fade) and the bars. Why: the frame loop calls it after each new answer. */
   private paint(): void {
-    this.el.querySelectorAll<HTMLElement>('[data-pod]').forEach((m) => {
-      const p = pods.of(m.dataset.pod!);
+    this.element.querySelectorAll<HTMLElement>('[data-pod]').forEach((module) => {
+      const pod = pods.of(module.dataset.pod!);
       const on: Record<string, boolean> = {
-        manual: p.manual, log: p.mode === 'log', cross: p.mode === 'cross', v: p.mode === 'v', duck: p.duck,
-        in1: pods.online && p.faders[0] > 0.001, in2: pods.online && p.faders[1] > 0.001,
+        manual: pod.manual, log: pod.mode === 'log', cross: pod.mode === 'cross', v: pod.mode === 'v', duck: pod.duck,
+        in1: pods.online && pod.faders[0] > 0.001, in2: pods.online && pod.faders[1] > 0.001,
       };
-      m.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((l) => l.classList.toggle('lit', pods.online && !!on[l.dataset.irLamp!]));
-      m.querySelectorAll<HTMLButtonElement>('button[data-ir-key="select"], button[data-ir-key="duck"]').forEach((b) => b.classList.toggle('p160-locked', !p.manual));
+      module.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((lamp) => lamp.classList.toggle('lit', pods.online && !!on[lamp.dataset.irLamp!]));
+      module.querySelectorAll<HTMLButtonElement>('button[data-ir-key="select"], button[data-ir-key="duck"]').forEach((button) => button.classList.toggle('p160-locked', !pod.manual));
     });
-    this.el.querySelectorAll<HTMLElement>('[data-pod-fader]').forEach((m) => {
-      const id = m.dataset.podFader!;
+    this.element.querySelectorAll<HTMLElement>('[data-pod-fader]').forEach((module) => {
+      const id = module.dataset.podFader!;
       if (this.held.has(id)) return;
-      m.querySelectorAll<HTMLInputElement>('input[data-pod-fader-k]').forEach((r) => {
-        const c = capOf(pods.of(id), r.dataset.podFaderK === '1' ? 1 : 0).toFixed(3);
-        const pg = r.closest<HTMLElement>('.pgf');
-        if (pg && pg.style.getPropertyValue('--pos') !== c) { pg.style.setProperty('--pos', c); r.value = c; }
+      module.querySelectorAll<HTMLInputElement>('input[data-pod-fader-k]').forEach((range) => {
+        const cap = capOf(pods.of(id), range.dataset.podFaderK === '1' ? 1 : 0).toFixed(3);
+        const fader = range.closest<HTMLElement>('.pgf');
+        if (fader && fader.style.getPropertyValue('--pos') !== cap) { fader.style.setProperty('--pos', cap); range.value = cap; }
       });
     });
     // The DUCKER glows while its interrupt lowers the program.
-    this.el.querySelectorAll<HTMLElement>('[data-pod-key]').forEach((k) => k.classList.toggle('p160-keyed', pods.online && pods.of(k.dataset.podKey!).keyed));
-    this.el.querySelectorAll<HTMLElement>('[data-pod-mon]').forEach((mon) => {
-      const p = pods.of(mon.dataset.podMon!);
-      mon.querySelectorAll<HTMLElement>('.ir-mon-row').forEach((row) => {
-        const dbs = row.dataset.io === 'in1' ? p.in1_dbfs : row.dataset.io === 'in2' ? p.in2_dbfs : p.out_dbfs;
-        row.querySelectorAll<HTMLElement>('i').forEach((b, c) => {
-          const db = dbs?.[c] ?? -120;
-          putVar(b, '--h', barH(db));
-          b.classList.toggle('hot', db > -12 && db <= -3);
-          b.classList.toggle('over', db > -3);
+    this.element.querySelectorAll<HTMLElement>('[data-pod-key]').forEach((ducker) => ducker.classList.toggle('p160-keyed', pods.online && pods.of(ducker.dataset.podKey!).keyed));
+    this.element.querySelectorAll<HTMLElement>('[data-pod-mon]').forEach((monitor) => {
+      const pod = pods.of(monitor.dataset.podMon!);
+      monitor.querySelectorAll<HTMLElement>('.ir-mon-row').forEach((row) => {
+        const levels = row.dataset.io === 'in1' ? pod.in1_dbfs : row.dataset.io === 'in2' ? pod.in2_dbfs : pod.out_dbfs;
+        row.querySelectorAll<HTMLElement>('i').forEach((bar, channel) => {
+          const decibels = levels?.[channel] ?? -120;
+          putVar(bar, '--h', barHeight(decibels));
+          bar.classList.toggle('hot', decibels > -12 && decibels <= -3);
+          bar.classList.toggle('over', decibels > -3);
         });
       });
     });

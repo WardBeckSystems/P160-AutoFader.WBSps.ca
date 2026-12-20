@@ -8,26 +8,26 @@
 
 import { panelHtml, rxScrew, rxSlotOpen, type Panel, type PanelKnob } from '../../src/modules/insert-rack';
 import { pods, type Mode } from './pods';
-import { esc, rxPick } from './kit';
+import { escapeHtml, receiverPick } from './kit';
 
 /** The modes in the order of the keys. Why: the panel keys send their index. */
 export const MODES: Mode[] = ['log', 'cross', 'v'];
-/** The FADE TIME knob: CUT (10 ms) … 10 s on a log travel (user, 2026-12-13: "should go all the way to 10 seconds"). Why: index.ts turns it and shows its value. */
+/** The FADE TIME knob: CUT (10 milliseconds) … 10 seconds on a logarithmic travel (user, 2026-12-13: "should go all the way to 10 seconds"). Why: index.ts turns it and shows its value. */
 export const FADE_TIME: PanelKnob = {
   kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], d: 11, min: 0.01, max: 10, log: true, step: 0.01, unit: 's',
-  scale: [[0.01, 'CUT'], [0.1, '.1'], [1, '1'], [10, '10SEC']], fmt: (v) => (v <= 0.011 ? 'CUT' : v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`),
+  scale: [[0.01, 'CUT'], [0.1, '.1'], [1, '1'], [10, '10SEC']], fmt: (seconds) => (seconds <= 0.011 ? 'CUT' : seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(2)} s`),
 };
 
 /**
  * Makes one row: a key, its legend and its lamp (on = in).
  *
- * The face of the POD16 stands upright in a 3U module. The POD16 is a 1.6 in high POD panel: its keys, lamps and
+ * The face of the POD16 stands upright in a 3U module. The POD16 is a 1.6 inch high panel: its keys, lamps and
  * trim go left to right there, and top to bottom here. Why: the keys copy the keys of the POD16.
  */
-const keyRow = (key: string, label: string, y: number, colour: 'red' | 'white' | 'black', lamp: string, value?: number, led: 'red' | 'amber' = 'red', d = 8): Panel['items'] => [
-  { kind: 'push', key, label, at: [9, y], d, colour, value },
-  { kind: 'text', at: [22, y], s: label, size: 2.3 },
-  { kind: 'led', label, at: [34, y], colour: led, meter: lamp },
+const keyRow = (key: string, label: string, height: number, colour: 'red' | 'white' | 'black', lamp: string, value?: number, led: 'red' | 'amber' = 'red', diameter = 8): Panel['items'] => [
+  { kind: 'push', key, label, at: [9, height], d: diameter, colour, value },
+  { kind: 'text', at: [22, height], s: label, size: 2.3 },
+  { kind: 'led', label, at: [34, height], colour: led, meter: lamp },
 ];
 /**
  * The POD16 panel, top to bottom (user, 2026-12-13: "stack these on top, larger dots push everything down", "manual
@@ -60,21 +60,21 @@ const POD16_PANEL: Panel = {
 
 /** Draws one POD16: a slot with its two receivers and its output below it. Why: index.ts draws five. */
 export function pod16Html(id: string): string {
-  const p = pods.of(id);
+  const state = pods.of(id);
   const dim = pods.online ? '' : ' wbs-dim';
-  const n = (id.split('.')[1] ?? '');
-  const pick = (k: 'in1' | 'in2') => rxPick(id, p, k);
-  const s = { manual: p.manual, mode: MODES.indexOf(p.mode), select: p.select, duck: p.duck, time_s: p.time_s };
+  const number = (id.split('.')[1] ?? '');
+  const pick = (field: 'in1' | 'in2') => receiverPick(id, state, field);
+  const values = { manual: state.manual, mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s };
   // The receivers are hidden in the bottom screw of the module, as on the insert racks (src/modules/insert-rack.ts).
-  const said = p.error || [p.in1_label, p.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
+  const said = state.error || [state.in1_label, state.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
   const pod = `<div class="ir-slot p160-slot${rxSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
-      <div class="ir-tx${p.error ? ' ir-tx-err' : ''}" title="${esc(p.error || (p.out_flow ? `transmits ${p.out_flow}` : ''))}">${esc(p.error || p.out_label || '')}</div>
-    </div>${rxScrew(id, said, !!p.error)}
-    <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${esc(`AutoFader${n ? ` #${n}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
+      <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeHtml(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeHtml(state.error || state.out_label || '')}</div>
+    </div>${rxScrew(id, said, !!state.error)}
+    <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeHtml(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Stereo Fader</div>
-      <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, s, { in1: pick('in1'), in2: pick('in2') })}</div>
+      <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, values, { in1: pick('in1'), in2: pick('in2') })}</div>
     </section></div>`;
   return pod;
 }

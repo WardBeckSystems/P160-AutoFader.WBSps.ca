@@ -34,20 +34,20 @@ impl Plugin for PodsPlugin {
     /// Answers POST /api/pods.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
-            "/api/pods" => Some(loads_obj(body).and_then(|d| crate::post(&d)).map(|v| json_reply(&v))),
+            "/api/pods" => Some(loads_obj(body).and_then(|request| crate::post(&request)).map(|answer| json_reply(&answer))),
             _ => None,
         }
     }
 }
 
-/// Plugs the POD16s into the host, and starts them 3 s later.
+/// Plugs the POD16s into the host, and starts them 3 seconds later.
 ///
-/// Why: the Tap calls each plugin at the start. The POD16s must wait until the MXL engine is up.
+/// Why: the Tap calls each plugin at the start. The POD16s must wait until the MXL (Media eXchange Layer) engine is up.
 pub fn plug() {
     wbs_plugin::register(&PodsPlugin);
     wbs_plugin::path::provide(hop);
     wbs_plugin::shape::declare(&APP);
-    wbs_plugin::params::declare(params());
+    wbs_plugin::params::declare(parameters());
     // The POD16s receive again when the MXL engine is up.
     wbs_plugin::spawn_named("p160-start", || {
         std::thread::sleep(std::time::Duration::from_secs(3));
@@ -57,63 +57,65 @@ pub fn plug() {
 
 /// Gives the signal path of a POD16 output (wbs_plugin::path): its two inputs, the DUCKER and the fade between them.
 ///
-/// Why: the path view of the XTM explains where each flow comes from.
+/// Why: the path view of the XTM (Ward-Beck XTM console) explains where each flow comes from.
 fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
     use wbs_plugin::path::Hop;
     if !flow.starts_with("wbs-pod-") {
         return None;
     }
-    let st = crate::status();
-    let (id, p) = st["pods"].as_object()?.iter().find(|(id, _)| crate::out_flow_id(id) == flow)?;
-    let mut h = Hop::new().flow(p["in1"].as_str().unwrap_or("")).flow(p["in2"].as_str().unwrap_or(""));
-    let key = p["duck_in"].as_str().unwrap_or("");
+    let status = crate::status();
+    let (id, pod) = status["pods"].as_object()?.iter().find(|(id, _)| crate::out_flow_id(id) == flow)?;
+    let mut hop = Hop::new().flow(pod["in1"].as_str().unwrap_or("")).flow(pod["in2"].as_str().unwrap_or(""));
+    let key = pod["duck_in"].as_str().unwrap_or("");
     if !key.is_empty() {
-        h = h.flow(key);
+        hop = hop.flow(key);
     }
-    let g = p["gain_db"].as_array().map(|v| v.iter().map(|x| format!("{:+.1} dB", x.as_f64().unwrap_or(-120.0))).collect::<Vec<_>>()).unwrap_or_default();
+    let gains = pod["gain_db"].as_array().map(|values| values.iter().map(|value| format!("{:+.1} dB", value.as_f64().unwrap_or(-120.0))).collect::<Vec<_>>()).unwrap_or_default();
     // No input set: the POD16 waits for one by design (idle on the signal map, XTM #25).
-    let unfed = h.inputs.is_empty();
-    let h = h.step(format!(
+    let unfed = hop.inputs.is_empty();
+    let hop = hop.step(format!(
         "{}: {} fade, {} s, {}, INPUT {} selected{}{}",
         crate::shown_name(id),
-        p["mode"].as_str().unwrap_or(""),
-        p["time_s"].as_f64().unwrap_or(0.0),
-        if p["manual"].as_bool().unwrap_or(false) { "MANUAL" } else { "AUTO" },
-        p["select"],
-        if p["duck"].as_bool().unwrap_or(false) { ", DUCK on (half-way)" } else { "" },
-        if g.len() == 2 { format!(", gains INPUT 1 {} / INPUT 2 {}", g[0], g[1]) } else { String::new() },
+        pod["mode"].as_str().unwrap_or(""),
+        pod["time_s"].as_f64().unwrap_or(0.0),
+        if pod["manual"].as_bool().unwrap_or(false) { "MANUAL" } else { "AUTO" },
+        pod["select"],
+        if pod["duck"].as_bool().unwrap_or(false) { ", DUCK on (half-way)" } else { "" },
+        if gains.len() == 2 { format!(", gains INPUT 1 {} / INPUT 2 {}", gains[0], gains[1]) } else { String::new() },
     ));
-    Some(if unfed { h.idle() } else { h })
+    Some(if unfed { hop.idle() } else { hop })
 }
 
 /// Gives the parameters of the five POD16s of the P160 (POD16, POD16.2 … POD16.5) for the registry
-/// (wbs_plugin::params): pods/<n>/…. A POD16 is made the first time it is set. Until then, its values read nothing.
+/// (the parameter registry of the wbs_plugin crate): pods/<number>/…. A POD16 is made the first time it is set.
+/// Until then, its values read nothing.
 ///
-/// Why: IS-07, IS-12, the API card and LOGIC read and set the rack through these parameters.
-pub fn params() -> Vec<wbs_plugin::params::Param> {
+/// Why: IS-07, IS-12 (the NMOS (Networked Media Open Specifications) event and control interfaces), the API
+/// (Application Programming Interface) card and LOGIC read and set the rack through these parameters.
+pub fn parameters() -> Vec<wbs_plugin::params::Param> {
     use wbs_plugin::params::Param;
-    const M: &str = "pods";
-    const A: &str = "/api/pods";
-    let mut v = Vec::new();
-    for n in 1..=5 {
-        let id = if n == 1 { "POD16".to_string() } else { format!("POD16.{n}") };
-        let (p, l, r) = (format!("pods/{n}"), id.clone(), format!("/pods/{id}"));
-        let b = |key: &str| format!(r#"{{"id": "{id}", "{key}": $v}}"#);
-        v.push(Param::options(M, format!("{p}/mode"), format!("{l} · MODE"), &["log", "cross", "v"]).read(A, format!("{r}/mode")).write(A, b("mode")));
-        v.push(Param::boolean(M, format!("{p}/manual"), format!("{l} · MANUAL")).read(A, format!("{r}/manual")).write(A, b("manual")));
-        v.push(Param::number(M, format!("{p}/input"), format!("{l} · INPUT"), 1.0, 2.0, "", 1.0).read(A, format!("{r}/select")));
-        v.push(Param::action(M, format!("{p}/input/1"), format!("{l} · INPUT 1")).write(A, format!(r#"{{"id": "{id}", "select": 1}}"#)).on_air());
-        v.push(Param::action(M, format!("{p}/input/2"), format!("{l} · INPUT 2")).write(A, format!(r#"{{"id": "{id}", "select": 2}}"#)).on_air());
-        v.push(Param::boolean(M, format!("{p}/duck"), format!("{l} · DUCK")).read(A, format!("{r}/duck")).write(A, b("duck")).on_air());
-        v.push(Param::number(M, format!("{p}/time"), format!("{l} · FADE TIME"), crate::TIME_MIN, crate::TIME_MAX, "s", 0.01).read(A, format!("{r}/time_s")).write(A, b("time_s")));
-        v.push(Param::number(M, format!("{p}/fader"), format!("{l} · FADER"), 0.0, 1.0, "", 0.01).read(A, format!("{r}/fader")).write(A, b("fader")).on_air());
-        v.push(Param::number(M, format!("{p}/fader1"), format!("{l} · FADER 1"), 0.0, crate::law::FADER_TOP, "", 0.01).read(A, format!("{r}/faders/0")).write(A, b("fader1")).on_air());
-        v.push(Param::number(M, format!("{p}/fader2"), format!("{l} · FADER 2"), 0.0, crate::law::FADER_TOP, "", 0.01).read(A, format!("{r}/faders/1")).write(A, b("fader2")).on_air());
-        v.push(Param::text(M, format!("{p}/in1"), format!("{l} · INPUT 1 SOURCE")).read(A, format!("{r}/in1")).write(A, b("in1")).on_air());
-        v.push(Param::text(M, format!("{p}/in2"), format!("{l} · INPUT 2 SOURCE")).read(A, format!("{r}/in2")).write(A, b("in2")).on_air());
-        v.push(Param::text(M, format!("{p}/duck_in"), format!("{l} · DUCKER SOURCE")).read(A, format!("{r}/duck_in")).write(A, b("duck_in")).on_air());
+    const MODULE: &str = "pods";
+    const ADDRESS: &str = "/api/pods";
+    let mut parameters = Vec::new();
+    for number in 1..=5 {
+        let id = if number == 1 { "POD16".to_string() } else { format!("POD16.{number}") };
+        let (path, label, pointer) = (format!("pods/{number}"), id.clone(), format!("/pods/{id}"));
+        let body = |key: &str| format!(r#"{{"id": "{id}", "{key}": $v}}"#);
+        parameters.push(Param::options(MODULE, format!("{path}/mode"), format!("{label} · MODE"), &["log", "cross", "v"]).read(ADDRESS, format!("{pointer}/mode")).write(ADDRESS, body("mode")));
+        parameters.push(Param::boolean(MODULE, format!("{path}/manual"), format!("{label} · MANUAL")).read(ADDRESS, format!("{pointer}/manual")).write(ADDRESS, body("manual")));
+        parameters.push(Param::number(MODULE, format!("{path}/input"), format!("{label} · INPUT"), 1.0, 2.0, "", 1.0).read(ADDRESS, format!("{pointer}/select")));
+        parameters.push(Param::action(MODULE, format!("{path}/input/1"), format!("{label} · INPUT 1")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 1}}"#)).on_air());
+        parameters.push(Param::action(MODULE, format!("{path}/input/2"), format!("{label} · INPUT 2")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 2}}"#)).on_air());
+        parameters.push(Param::boolean(MODULE, format!("{path}/duck"), format!("{label} · DUCK")).read(ADDRESS, format!("{pointer}/duck")).write(ADDRESS, body("duck")).on_air());
+        parameters.push(Param::number(MODULE, format!("{path}/time"), format!("{label} · FADE TIME"), crate::SHORTEST_TIME, crate::LONGEST_TIME, "s", 0.01).read(ADDRESS, format!("{pointer}/time_s")).write(ADDRESS, body("time_s")));
+        parameters.push(Param::number(MODULE, format!("{path}/fader"), format!("{label} · FADER"), 0.0, 1.0, "", 0.01).read(ADDRESS, format!("{pointer}/fader")).write(ADDRESS, body("fader")).on_air());
+        parameters.push(Param::number(MODULE, format!("{path}/fader1"), format!("{label} · FADER 1"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/0")).write(ADDRESS, body("fader1")).on_air());
+        parameters.push(Param::number(MODULE, format!("{path}/fader2"), format!("{label} · FADER 2"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/1")).write(ADDRESS, body("fader2")).on_air());
+        parameters.push(Param::text(MODULE, format!("{path}/in1"), format!("{label} · INPUT 1 SOURCE")).read(ADDRESS, format!("{pointer}/in1")).write(ADDRESS, body("in1")).on_air());
+        parameters.push(Param::text(MODULE, format!("{path}/in2"), format!("{label} · INPUT 2 SOURCE")).read(ADDRESS, format!("{pointer}/in2")).write(ADDRESS, body("in2")).on_air());
+        parameters.push(Param::text(MODULE, format!("{path}/duck_in"), format!("{label} · DUCKER SOURCE")).read(ADDRESS, format!("{pointer}/duck_in")).write(ADDRESS, body("duck_in")).on_air());
     }
-    v
+    parameters
 }
 
 #[cfg(test)]
@@ -124,48 +126,48 @@ mod tests {
         for id in ["POD16", "POD16.2", "POD16.3", "POD16.4", "POD16.5"] {
             crate::pod(id).unwrap();
         }
-        let st = crate::status();
-        for p in super::params() {
-            if let Some((_, ptr)) = &p.get {
-                assert!(st.pointer(ptr).is_some(), "{} reads nothing at {ptr}", p.path);
+        let status = crate::status();
+        for parameter in super::parameters() {
+            if let Some((_, pointer)) = &parameter.get {
+                assert!(status.pointer(pointer).is_some(), "{} reads nothing at {pointer}", parameter.path);
             }
-            let probe = match &p.kind {
-                wbs_plugin::params::Kind::Enum(o) => serde_json::json!(o[0]),
+            let probe = match &parameter.kind {
+                wbs_plugin::params::Kind::Enum(options) => serde_json::json!(options[0]),
                 wbs_plugin::params::Kind::Text => serde_json::json!(""),
                 _ => serde_json::json!(0),
             };
-            if p.set.is_some() {
-                p.body(&probe).unwrap_or_else(|e| panic!("{e}"));
+            if parameter.set.is_some() {
+                parameter.body(&probe).unwrap_or_else(|error| panic!("{error}"));
             }
         }
     }
 
     /// A source set on INPUT 2 or the DUCKER joins the POD16's path; cleared it leaves it. Set in memory only: a POST
-    /// would write pods.json and start a worker. Why: the SDP contract (host/tests/sdp_paths.rs): the path follows
+    /// would write pods.json and start a worker. Why: the SDP (Session Description Protocol) contract (host/tests/sdp_paths.rs): the path follows
     /// what is added to the fade and what is taken from it.
     #[test]
     fn the_path_follows_what_is_added_and_taken() {
         use wbs_plugin::path::Input;
         let id = "POD16.5";
-        let out = crate::out_flow_id(id);
-        let p = crate::pod(id).unwrap();
-        let set = |in2: &str, key: &str| {
-            let mut g = wbs_rackio::lock(&p);
-            g.inputs[1] = in2.into();
-            g.key = key.into();
+        let output = crate::out_flow_id(id);
+        let shared = crate::pod(id).unwrap();
+        let set = |second_input: &str, key: &str| {
+            let mut pod = wbs_rackio::lock(&shared);
+            pod.inputs[1] = second_input.into();
+            pod.key = key.into();
         };
-        let (a, k) = (Input::Flow("wbs-path-test-pod-in2".into()), Input::Flow("wbs-path-test-pod-key".into()));
+        let (second, ducker) = (Input::Flow("wbs-path-test-pod-in2".into()), Input::Flow("wbs-path-test-pod-key".into()));
         assert!(super::hop("wbs-not-a-pod").is_none());
         set("", "");
-        let before = super::hop(&out).unwrap();
-        assert!(!before.inputs.contains(&a) && !before.inputs.contains(&k));
+        let before = super::hop(&output).unwrap();
+        assert!(!before.inputs.contains(&second) && !before.inputs.contains(&ducker));
         set("wbs-path-test-pod-in2", "");
-        let h = super::hop(&out).unwrap();
-        assert!(h.inputs.contains(&a) && !h.inputs.contains(&k), "INPUT 2 added: {:?}", h.inputs);
+        let hop = super::hop(&output).unwrap();
+        assert!(hop.inputs.contains(&second) && !hop.inputs.contains(&ducker), "INPUT 2 added: {:?}", hop.inputs);
         set("wbs-path-test-pod-in2", "wbs-path-test-pod-key");
-        assert!(super::hop(&out).unwrap().inputs.contains(&k), "the DUCKER added");
+        assert!(super::hop(&output).unwrap().inputs.contains(&ducker), "the DUCKER added");
         set("", "");
-        assert_eq!(super::hop(&out).unwrap(), before, "both taken: the path as before");
+        assert_eq!(super::hop(&output).unwrap(), before, "both taken: the path as before");
     }
 }
 
@@ -185,7 +187,7 @@ mod shape_tests {
     #[test]
     fn it_declares_itself() {
         wbs_plugin::shape::declare(&super::APP);
-        let a = wbs_plugin::shape::app_of(&crate::out_flow_id("POD16.1")).expect("a POD16's output");
-        assert_eq!((a.name, a.domain), ("AUTOFADER", wbs_plugin::shape::Domain::Mixers));
+        let application = wbs_plugin::shape::app_of(&crate::out_flow_id("POD16.1")).expect("a POD16's output");
+        assert_eq!((application.name, application.domain), ("AUTOFADER", wbs_plugin::shape::Domain::Mixers));
     }
 }

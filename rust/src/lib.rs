@@ -1,33 +1,37 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The P160 rack of the Tap (the XTM's P160 tab, shown as AUTOFADER): POD16 stereo audio faders, after the
+//! The P160 rack of the Tap (the P160 tab of the XTM (Ward-Beck XTM console), shown as AUTOFADER): POD16 stereo audio faders, after the
 //! Ward-Beck POD16 (1998|31, firmware POD16V101, pd16v101.asm).
 //!
-//! A POD16 is a unity-gain two-by-one fader: two MXL receivers (INPUT 1, INPUT 2), the transition, and one MXL
-//! transmitter. As each routing point here, it is N channels: its output has as many channels as the wider input
+//! A POD16 is a unity-gain two-by-one fader: two MXL (Media eXchange Layer) receivers (INPUT 1, INPUT 2), the transition, and
+//! one MXL transmitter. As each routing point here, it is any number of channels: its output has as many channels as the wider input
 //! (1 … 64). A narrower input goes on the first channels.
 //!
 //! The front panel, as the firmware reads it:
 //!   MANUAL      On: the INPUT keys select. Off: they are locked out (the POD16 then follows its tallies).
-//!   LOG FADE    A linear dB cross fade (db_table).
+//!   LOG FADE    A linear decibel cross fade (the firmware's db_table).
 //!   CROSS FADE  A linear voltage cross fade (linear_table).
-//!   V-FADE      A linear dB V-fade: the outgoing input fades out, then the incoming fades in (xdb_table).
+//!   V-FADE      A linear decibel V-fade: the outgoing input fades out, then the incoming fades in (the firmware's
+//!               xdb_table).
 //!   INPUT 1 / 2 Fades to that input.
-//!   FADE TIME   The transition, CUT (10 ms) … 10 s.
+//!   FADE TIME   The transition, CUT (10 milliseconds) … 10 seconds.
 //!   DUCK        A half-way fade (user, 2026-12-04: "a Duck like a half way fade"). The other input comes fully up.
-//!               The input on air goes only half way down its law (LOG / V: −24 dB, CROSS: −6 dB). Push again to go
+//!               The input on air goes only half way down its law (LOG / V: −24 decibels, CROSS: −6 decibels). Push again to go
 //!               back.
 //!   DUCKER      A third receiver, the interrupt (user, 2026-12-04: "ducker input … the thing that lowers the program
-//!               on one thing"). While it has signal (peaks over KEY_DB, held for KEY_HOLD_S after), the program on
-//!               air goes half way down the law of the mode (LOG / V −24 dB, CROSS −6 dB), and the interrupt is heard
-//!               on top. It goes down in CUT (10 ms) and comes back up in the FADE TIME.
+//!               on one thing"). While it has signal (peaks over KEY_DECIBELS, held for KEY_HOLD_SECONDS after), the program on
+//!               air goes half way down the law of the mode (LOG / V −24 decibels, CROSS −6 decibels), and the interrupt is heard
+//!               on top. It goes down in CUT (10 milliseconds) and comes back up in the FADE TIME.
 //!   FADER       The side module: two faders, INPUT 1 then INPUT 2 (user, 2026-12-13: "these need two faders... one
-//!               then the other"), each 0 (off) … 1 (unity) … 1.312 (+15 dB) on the law of the mode. A move of either takes both by
-//!               hand (fader1 / fader2); an INPUT key or DUCK gives them back to the POD16. The older one-fader
-//!               cross fade (fader: 0 INPUT 1 … 1 INPUT 2) still works through the API.
+//!               then the other"), each 0 (off) … 1 (unity) … 1.312 (+15 decibels) on the law of the mode. A move
+//!               of either takes both by hand (fader1 / fader2); an INPUT key or DUCK gives them back to the POD16.
+//!               The older one-fader cross fade (fader: 0 INPUT 1 … 1 INPUT 2) still works through the API
+//!               (Application Programming Interface).
+//!
+//! The requests (`?` an optional field, `time_s` the fade time in seconds; duck is true or false):
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: bool, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
@@ -43,12 +47,12 @@
 //!
 //! let mode = Mode::Cross;
 //! let mut faders = targets(1, false); // INPUT 1 is up
-//! let step = 1.0 / (0.5 * 48_000.0); // FADE TIME 0.5 s at 48 kHz
+//! let step = 1.0 / (0.5 * 48_000.0); // FADE TIME 0.5 seconds at 48 kilohertz
 //! for _ in 0..12_000 {
 //!     advance(mode, &mut faders, targets(2, false), step); // fade to INPUT 2
 //! }
 //! let (one, two) = (gain(mode, faders[0]), gain(mode, faders[1]));
-//! assert!((one - 0.5).abs() < 1e-6 && (two - 0.5).abs() < 1e-6); // half way after 0.25 s
+//! assert!((one - 0.5).abs() < 1e-6 && (two - 0.5).abs() < 1e-6); // half way after 0.25 seconds
 //! ```
 
 mod api;
@@ -57,7 +61,7 @@ mod plugin;
 mod store;
 mod worker;
 pub use api::{devices, post, status};
-pub use law::{advance, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DB, KEY_DB, KEY_HOLD_S, TIME_MAX, TIME_MIN};
+pub use law::{advance, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
 pub use plugin::plug;
 
 use serde_json::{json, Value};
@@ -91,20 +95,21 @@ struct Pod {
     key_hold: f64,
     key_peak: Vec<f32>,
     /// The gain of the program under the interrupt (1: not lowered).
-    key_g: f64,
+    key_gain: f64,
     /// The side fader while a hand is on it (0: INPUT 1 … 1: INPUT 2). Kept for the API; the face has two faders now.
     fader: Option<f64>,
     /// The two faders of the side module while a hand has them: INPUT 1, then INPUT 2, each 0 (off) … 1 (unity).
     /// Why: user, 2026-12-13: "these need two faders... one then the other".
     hands: Option<[f64; 2]>,
-    time_s: f64,
+    /// The fade time, seconds.
+    time_seconds: f64,
     /// The fader of each input, 0 … 1.
-    a: [f64; 2],
+    faders: [f64; 2],
     channels: usize,
     rate: u32,
-    out: Option<Arc<MxlFlow>>,
-    in_peak: [Vec<f32>; 2],
-    out_peak: Vec<f32>,
+    output: Option<Arc<MxlFlow>>,
+    input_peak: [Vec<f32>; 2],
+    output_peak: Vec<f32>,
     error: String,
     /// The stop flag of the running worker. None when no worker runs.
     stop: Option<Arc<AtomicBool>>,
@@ -125,47 +130,48 @@ impl Pod {
             keyed: false,
             key_hold: 0.0,
             key_peak: Vec::new(),
-            key_g: 1.0,
+            key_gain: 1.0,
             fader: None,
             hands: None,
-            time_s: 1.0,
-            a: [1.0, 0.0],
+            time_seconds: 1.0,
+            faders: [1.0, 0.0],
             channels: 0,
             rate: 0,
-            out: None,
-            in_peak: Default::default(),
-            out_peak: Vec::new(),
+            output: None,
+            input_peak: Default::default(),
+            output_peak: Vec::new(),
             error: String::new(),
             stop: None,
         }
     }
 
-    /// Gives this POD16 as JSON for the API (peaks and gains in dBFS, −120 for silence).
+    /// Gives this POD16 as JSON (JavaScript Object Notation) for the API (peaks and gains in decibels full scale, −120
+    /// for silence).
     ///
     /// Why: GET /api/pods and each POST answer with it.
     fn json(&self, id: &str) -> Value {
-        let db = |v: &[f32]| v.iter().map(|p| if *p > 1e-6 { (20.0 * p.log10() * 10.0).round() / 10.0 } else { -120.0 }).collect::<Vec<_>>();
-        let gain_db = self.a.map(|a| gain(self.mode, a)).map(|g| if g > 1e-6 { (20.0 * g.log10() * 10.0).round() / 10.0 } else { -120.0 });
+        let decibels = |peaks: &[f32]| peaks.iter().map(|peak| if *peak > 1e-6 { (20.0 * peak.log10() * 10.0).round() / 10.0 } else { -120.0 }).collect::<Vec<_>>();
+        let gain_decibels = self.faders.map(|fader| gain(self.mode, fader)).map(|linear| if linear > 1e-6 { (20.0 * linear.log10() * 10.0).round() / 10.0 } else { -120.0 });
         json!({
             "id": id, "in1": self.inputs[0], "in2": self.inputs[1], "in1_label": self.labels[0], "in2_label": self.labels[1],
             "mode": self.mode.name(), "manual": self.manual, "select": self.select, "duck": self.duck,
-            "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": db(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_s,
-            "faders": self.a.map(|a| (a * 1000.0).round() / 1000.0), "fading": (0..2).any(|k| (self.a[k] - self.target()[k]).abs() > 1e-6),
-            "gain_db": gain_db,
+            "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": decibels(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_seconds,
+            "faders": self.faders.map(|fader| (fader * 1000.0).round() / 1000.0), "fading": (0..2).any(|fader| (self.faders[fader] - self.target()[fader]).abs() > 1e-6),
+            "gain_db": gain_decibels,
             "channels": self.channels, "rate": self.rate,
-            "out_flow": self.out.as_ref().map(|f| f.flow_id.clone()), "out_label": self.out.as_ref().map(|f| f.label.clone()),
-            "in1_dbfs": db(&self.in_peak[0]), "in2_dbfs": db(&self.in_peak[1]), "out_dbfs": db(&self.out_peak), "error": self.error,
+            "out_flow": self.output.as_ref().map(|flow| flow.flow_id.clone()), "out_label": self.output.as_ref().map(|flow| flow.label.clone()),
+            "in1_dbfs": decibels(&self.input_peak[0]), "in2_dbfs": decibels(&self.input_peak[1]), "out_dbfs": decibels(&self.output_peak), "error": self.error,
         })
     }
 
     /// Gives the targets of the two faders: from the side fader while a hand is on it, else from the INPUT keys and
     /// DUCK. Why: the worker fades towards these targets.
     fn target(&self) -> [f64; 2] {
-        if let Some(h) = self.hands {
-            return h;
+        if let Some(hands) = self.hands {
+            return hands;
         }
         match self.fader {
-            Some(f) => fader_targets(self.mode, f),
+            Some(side) => fader_targets(self.mode, side),
             None => targets(self.select, self.duck),
         }
     }
@@ -176,14 +182,14 @@ type Shared = Arc<Mutex<Pod>>;
 
 /// Gives the map of all POD16s, by id. Why: the API, the store and the devices list find each POD16 here.
 fn state() -> &'static Mutex<BTreeMap<String, Shared>> {
-    static S: OnceLock<Mutex<BTreeMap<String, Shared>>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(BTreeMap::new()))
+    static STATE: OnceLock<Mutex<BTreeMap<String, Shared>>> = OnceLock::new();
+    STATE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
 /// Tells if `id` is a POD16 id: POD16, POD16.2 … POD16.99. Why: the API refuses other ids.
 fn valid_id(id: &str) -> bool {
-    let mut p = id.split('.');
-    p.next() == Some("POD16") && p.next().is_none_or(|n| n.parse::<u32>().is_ok_and(|n| (2..100).contains(&n))) && p.next().is_none()
+    let mut parts = id.split('.');
+    parts.next() == Some("POD16") && parts.next().is_none_or(|number| number.parse::<u32>().is_ok_and(|number| (2..100).contains(&number))) && parts.next().is_none()
 }
 
 /// Gives the output flow id of a POD16 (POD16.3 → `wbs-pod-pod16-3`).
@@ -208,29 +214,29 @@ pub const P160: [&str; 5] = ["POD16", "POD16.2", "POD16.3", "POD16.4", "POD16.5"
 ///
 /// An empty input of POD16 … POD16.4 gets an M7886 announcer, two for each POD16 (user, 2026-12-06: "all the
 /// announcers should feed this by default"): POD16 gets announcers 1 + 2, POD16.2 gets 3 + 4 … POD16.4 gets 7 + 8
-/// (COMS.WBSps.ca/rust wbs-coms-mic<n>). An input that the user picked stays as picked.
+/// (COMS.WBSps.ca/rust wbs-coms-mic<number>). An input that the user picked stays as picked.
 ///
 /// Why: plugin.rs calls it when the Tap starts.
 pub fn start() {
     store::restore();
-    for (k, id) in P160.iter().enumerate().take(4) {
-        if let Ok(p) = pod(id) {
+    for (index, id) in P160.iter().enumerate().take(4) {
+        if let Ok(shared) = pod(id) {
             let (set, running) = {
-                let mut g = lock(&p);
+                let mut guard = lock(&shared);
                 let mut set = false;
-                for j in 0..2 {
-                    if g.inputs[j].is_empty() { g.inputs[j] = format!("wbs-coms-mic{}", 2 * k + j + 1); set = true; }
+                for input in 0..2 {
+                    if guard.inputs[input].is_empty() { guard.inputs[input] = format!("wbs-coms-mic{}", 2 * index + input + 1); set = true; }
                 }
-                (set, g.stop.is_some())
+                (set, guard.stop.is_some())
             };
             // A restored POD16 that runs already must open its new receivers.
-            if set && running { worker::run(id, &p); }
+            if set && running { worker::run(id, &shared); }
         }
     }
     for id in P160 {
-        if let Ok(p) = pod(id) {
-            if lock(&p).stop.is_none() {
-                worker::run(id, &p);
+        if let Ok(shared) = pod(id) {
+            if lock(&shared).stop.is_none() {
+                worker::run(id, &shared);
             }
         }
     }
@@ -242,8 +248,8 @@ pub fn start() {
 /// Why: user, 2026-12-07: "this should be called AutoFader". The id stays POD16 …, so that saved racks and the API
 /// keep working.
 pub fn shown_name(id: &str) -> String {
-    match id.strip_prefix("POD16").and_then(|r| r.strip_prefix('.')) {
-        Some(n) => format!("AutoFader {n}"),
+    match id.strip_prefix("POD16").and_then(|rest| rest.strip_prefix('.')) {
+        Some(number) => format!("AutoFader {number}"),
         None => "AutoFader".to_string(),
     }
 }

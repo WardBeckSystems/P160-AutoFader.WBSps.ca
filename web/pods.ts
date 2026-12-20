@@ -1,7 +1,7 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
  * The client of the POD16s of the P160 rack. The Ward-Beck Audio Tap runs them (crate wbs-pods, /api/pods): two MXL
- * receivers, the transition, and one MXL transmitter (wbs-pod-<id>) with as many channels as the wider input.
+ * (Media eXchange Layer) receivers, the transition, and one MXL transmitter (wbs-pod-<id>) with as many channels as the wider input.
  *
  * The client polls ten times a second while the tab shows. A change shows at once and goes to the TAP. The next poll
  * gives the state of the TAP.
@@ -19,6 +19,8 @@ const DAEMON = tapBase();
 /** The fade mode: LOG FADE, CROSS FADE or V-FADE. */
 export type Mode = 'log' | 'cross' | 'v';
 /** One POD16 as GET /api/pods gives it. Why: the faces draw from it. */
+/** The field names are the Tap's, on the wire: `time_s` the fade time in seconds, `gain_db` the gain of each input in
+ *  decibels, `*_dbfs` the peaks in decibels full scale. */
 export interface Pod {
   id: string;
   in1: string; in2: string; in1_label: string; in2_label: string;
@@ -61,20 +63,20 @@ class Pods {
   private busy = false;
 
   /** Adds a listener for a change of shape, and gives the function that removes it. */
-  onChange(cb: () => void): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
+  onChange(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
   /** Calls each listener. */
-  private emit(): void { this.listeners.forEach((cb) => cb()); }
+  private emit(): void { this.listeners.forEach((listener) => listener()); }
 
-  /** Polls while `el` (a view of the POD16s) shows. More than one view can watch. */
-  watch(el: Element): void { this.timer.watch(el); }
+  /** Polls while `element` (a view of the POD16s) shows. More than one view can watch. */
+  watch(element: Element): void { this.timer.watch(element); }
 
   /** Gets /api/pods once. With no answer, the state goes offline. */
   private async poll(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
-      const d = await (await fetch(`${DAEMON}/api/pods`, { cache: 'no-store' })).json();
-      this.pods = d.pods ?? {};
+      const answer = await (await fetch(`${DAEMON}/api/pods`, { cache: 'no-store' })).json();
+      this.pods = answer.pods ?? {};
       this.online = true;
       this.stamp++;
     } catch {
@@ -84,7 +86,7 @@ class Pods {
       this.busy = false;
     }
     // Draw again when more than the meters changed. The positions of the faders move the caps and the lamps, not the faces.
-    const shape = JSON.stringify(Object.values(this.pods).map((p) => [p.id, p.in1, p.in2, p.in1_label, p.in2_label, p.duck_in, p.duck_in_label, p.mode, p.manual, p.select, p.duck, p.time_s, p.channels, p.out_label, p.error]));
+    const shape = JSON.stringify(Object.values(this.pods).map((pod) => [pod.id, pod.in1, pod.in2, pod.in1_label, pod.in2_label, pod.duck_in, pod.duck_in_label, pod.mode, pod.manual, pod.select, pod.duck, pod.time_s, pod.channels, pod.out_label, pod.error]));
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
@@ -94,19 +96,19 @@ class Pods {
   /** Sends a change and shows it at once. Gives null, or the reason when it cannot send. Why: each key, knob and pick of the faces goes through here. */
   set(id: string, change: Partial<Record<'in1' | 'in2' | 'duck_in' | 'mode' | 'manual' | 'select' | 'duck' | 'fader' | 'fader1' | 'fader2' | 'time_s', unknown>>): string | null {
     if (!this.online) return 'no TAP';
-    const p = (this.pods[id] ??= fresh(id));
-    Object.assign(p, change);
-    if ('select' in change || 'duck' in change) { p.fader = null; p.hands = null; }
-    for (const [k, key] of (['fader1', 'fader2'] as const).entries()) {
-      const v = change[key];
-      if (typeof v !== 'number') continue;
-      const h: [number, number] = p.hands ? [...p.hands] : [...p.faders];
-      h[k] = v;
-      p.hands = h;
+    const pod = (this.pods[id] ??= fresh(id));
+    Object.assign(pod, change);
+    if ('select' in change || 'duck' in change) { pod.fader = null; pod.hands = null; }
+    for (const [fader, key] of (['fader1', 'fader2'] as const).entries()) {
+      const position = change[key];
+      if (typeof position !== 'number') continue;
+      const hands: [number, number] = pod.hands ? [...pod.hands] : [...pod.faders];
+      hands[fader] = position;
+      pod.hands = hands;
     }
     this.stamp++; // Show it at once.
     void fetch(`${DAEMON}/api/pods`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...change }) })
-      .then(async (r) => { if (r.ok) { this.pods[id] = await r.json(); this.stamp++; } })
+      .then(async (response) => { if (response.ok) { this.pods[id] = await response.json(); this.stamp++; } })
       .catch(() => {})
       .finally(() => { this.shape = ''; void this.poll(); });
     return null;
