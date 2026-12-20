@@ -46,6 +46,7 @@ impl Plugin for PodsPlugin {
 pub fn plug() {
     wbs_plugin::register(&PodsPlugin);
     wbs_plugin::path::provide(hop);
+    wbs_plugin::shape::declare(&APP);
     wbs_plugin::params::declare(params());
     // The POD16s receive again when the MXL engine is up.
     wbs_plugin::spawn_named("p160-start", || {
@@ -165,5 +166,26 @@ mod tests {
         assert!(super::hop(&out).unwrap().inputs.contains(&k), "the DUCKER added");
         set("", "");
         assert_eq!(super::hop(&out).unwrap(), before, "both taken: the path as before");
+    }
+}
+
+/// The POD16 AutoFaders, as they declare themselves (plugin/src/shape.rs): each one's output `wbs-pod-<id>`.
+///
+/// Why: each application that makes MXL flows declares its name, model and domain (the SDP contract).
+static APP: wbs_plugin::shape::App = wbs_plugin::shape::App {
+    name: "AUTOFADER",
+    model: "POD16",
+    domain: wbs_plugin::shape::Domain::Mixers,
+    flows: &["wbs-pod-"],
+};
+
+#[cfg(test)]
+mod shape_tests {
+    /// Its flows are known by its application.
+    #[test]
+    fn it_declares_itself() {
+        wbs_plugin::shape::declare(&super::APP);
+        let a = wbs_plugin::shape::app_of(&crate::out_flow_id("POD16.1")).expect("a POD16's output");
+        assert_eq!((a.name, a.domain), ("AUTOFADER", wbs_plugin::shape::Domain::Mixers));
     }
 }
