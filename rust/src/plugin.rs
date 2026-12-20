@@ -138,4 +138,32 @@ mod tests {
             }
         }
     }
+
+    /// A source set on INPUT 2 or the DUCKER joins the POD16's path; cleared it leaves it. Set in memory only: a POST
+    /// would write pods.json and start a worker. Why: the SDP contract (host/tests/sdp_paths.rs): the path follows
+    /// what is added to the fade and what is taken from it.
+    #[test]
+    fn the_path_follows_what_is_added_and_taken() {
+        use wbs_plugin::path::Input;
+        let id = "POD16.5";
+        let out = crate::out_flow_id(id);
+        let p = crate::pod(id).unwrap();
+        let set = |in2: &str, key: &str| {
+            let mut g = wbs_rackio::lock(&p);
+            g.inputs[1] = in2.into();
+            g.key = key.into();
+        };
+        let (a, k) = (Input::Flow("wbs-path-test-pod-in2".into()), Input::Flow("wbs-path-test-pod-key".into()));
+        assert!(super::hop("wbs-not-a-pod").is_none());
+        set("", "");
+        let before = super::hop(&out).unwrap();
+        assert!(!before.inputs.contains(&a) && !before.inputs.contains(&k));
+        set("wbs-path-test-pod-in2", "");
+        let h = super::hop(&out).unwrap();
+        assert!(h.inputs.contains(&a) && !h.inputs.contains(&k), "INPUT 2 added: {:?}", h.inputs);
+        set("wbs-path-test-pod-in2", "wbs-path-test-pod-key");
+        assert!(super::hop(&out).unwrap().inputs.contains(&k), "the DUCKER added");
+        set("", "");
+        assert_eq!(super::hop(&out).unwrap(), before, "both taken: the path as before");
+    }
 }
