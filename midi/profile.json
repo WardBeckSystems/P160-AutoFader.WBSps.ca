@@ -1,0 +1,113 @@
+{
+  "midi_ci_version": 2,
+  "status": "draft",
+  "profile_messages": {
+    "20": "Profile Inquiry",
+    "21": "Reply to Profile Inquiry",
+    "22": "Set Profile On",
+    "23": "Set Profile Off",
+    "24": "Profile Enabled Report",
+    "25": "Profile Disabled Report"
+  },
+  "models": [
+    "POD16"
+  ],
+  "names": [
+    "AutoFader",
+    "AutoFader Faders"
+  ],
+  "devices": [
+    {
+      "plugin": "pods",
+      "bucket": "CONSOLE",
+      "bucket_identifier": 3,
+      "profile_identifier": [
+        "7D",
+        "00",
+        "00",
+        "03",
+        "01"
+      ],
+      "resources": [
+        "ResourceList",
+        "DeviceInfo",
+        "State"
+      ],
+      "parameters": [
+        {
+          "path": "pods/N/duck",
+          "kind": "bool"
+        },
+        {
+          "path": "pods/N/duck_in",
+          "kind": "text"
+        },
+        {
+          "path": "pods/N/fader",
+          "kind": "number",
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01,
+          "unit": ""
+        },
+        {
+          "path": "pods/N/fader1",
+          "kind": "number",
+          "min": 0.0,
+          "max": 1.311850311850312,
+          "step": 0.01,
+          "unit": ""
+        },
+        {
+          "path": "pods/N/fader2",
+          "kind": "number",
+          "min": 0.0,
+          "max": 1.311850311850312,
+          "step": 0.01,
+          "unit": ""
+        },
+        {
+          "path": "pods/N/in1",
+          "kind": "text"
+        },
+        {
+          "path": "pods/N/in2",
+          "kind": "text"
+        },
+        {
+          "path": "pods/N/input",
+          "kind": "number",
+          "min": 1.0,
+          "max": 2.0,
+          "step": 1.0,
+          "unit": ""
+        },
+        {
+          "path": "pods/N/input/N",
+          "kind": "action"
+        },
+        {
+          "path": "pods/N/manual",
+          "kind": "bool"
+        },
+        {
+          "path": "pods/N/mode",
+          "kind": "enum",
+          "options": [
+            "log",
+            "cross",
+            "v"
+          ]
+        },
+        {
+          "path": "pods/N/time",
+          "kind": "number",
+          "min": 0.01,
+          "max": 10.0,
+          "step": 0.01,
+          "unit": "s"
+        }
+      ]
+    }
+  ]
+}
