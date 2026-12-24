@@ -41,9 +41,9 @@ const POD16_PANEL: Panel = {
     // stacked at the top, the full width
     { kind: 'html', key: 'in1', at: [20.3, 121], w: 36 },
     { kind: 'html', key: 'in2', at: [20.3, 107.5], w: 36 },
-    { kind: 'push', key: 'manual', label: 'MANUAL', at: [14, 91], d: 13, colour: 'white' },
-    { kind: 'led', label: 'MANUAL', at: [32, 94], colour: 'red', meter: 'manual' },
-    { kind: 'text', at: [32, 87.5], s: 'MANUAL', size: 2.3 },
+    // MANUAL is a wink key, a switch (user, 2026-12-24: "this should be a switch like a wink")
+    { kind: 'html', key: 'manual', at: [14, 91], w: 10 },
+    { kind: 'text', at: [30, 91], s: 'MANUAL', size: 2.3 },
     { kind: 'text', at: [20.3, 81.5], s: 'TRANSITION', size: 2 },
     ...keyRow('mode', 'LOG', 75, 'black', 'log', 0, 'red', 7),
     ...keyRow('mode', 'CROSS', 67, 'black', 'cross', 1, 'red', 7),
@@ -64,9 +64,10 @@ export function pod16Html(id: string): string {
   const dim = pods.online ? '' : ' wbs-dim';
   const number = (id.split('.')[1] ?? '');
   const pick = (field: 'in1' | 'in2') => receiverPick(id, state, field);
-  const values = { manual: state.manual, mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s };
+  const values = { mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s };
   // The receivers are hidden in the bottom screw of the module, as on the insert racks (src/modules/insert-rack.ts).
   const said = state.error || [state.in1_label, state.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
+  const manual = `<button type="button" class="mf-wink p160-manual${pods.online && state.manual ? ' lit' : ''}" data-ir-mod="${id}" data-ir-key="manual" aria-label="MANUAL" aria-pressed="${state.manual}" title="MANUAL: the INPUT keys, DUCK and a fader's ghost act"${pods.online ? '' : ' disabled'}><span class="mf-lens"></span></button>`;
   const pod = `<div class="ir-slot p160-slot${receiverSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
       <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeHtml(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeHtml(state.error || state.out_label || '')}</div>
@@ -74,7 +75,7 @@ export function pod16Html(id: string): string {
     <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeHtml(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Stereo Fader</div>
-      <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, values, { in1: pick('in1'), in2: pick('in2') })}</div>
+      <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, values, { in1: pick('in1'), in2: pick('in2'), manual })}</div>
     </section></div>`;
   return pod;
 }

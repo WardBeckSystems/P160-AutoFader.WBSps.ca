@@ -34,6 +34,9 @@ import { installPgDefs } from '../../src/modules/pg-fader';
 import { capOf, faderAt, faderHtml, tapes } from './FADER';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 
+/** The name of one fader of the rack: its POD16 and its input. */
+const keyOf = (range: HTMLInputElement): string => `${range.dataset.podFaderIn}:${range.dataset.podFaderK}`;
+
 /** The ids of the five POD16s: POD16, POD16.2 … POD16.5. Why: the rack draws a POD16 and its fader for each. */
 export const P160_IDS = [1, 2, 3, 4, 5].map((number) => (number === 1 ? 'POD16' : `POD16.${number}`));
 
@@ -47,6 +50,9 @@ const pairHtml = (id: string): string => pod16Html(id) + faderHtml(id);
 export class P160View {
   private dragging = false;
   private held = new Set<string>();
+  /** Where the hand put the ghost of each fader (MANUAL), and the timer that moves the fader there. */
+  private ghosts = new Map<string, number>();
+  private glides = new Map<string, number>();
   /** The answer count and the rack element of the last paint. Why: paint only when one of them changed. */
   private stamp = -1;
   private drawn: Element | null = null;
@@ -72,8 +78,16 @@ export class P160View {
       if (!range) return;
       const id = range.dataset.podFaderIn!;
       this.held.add(id);
+      // MANUAL: the hand moves a ghost; the fader goes there when it is dropped (user, 2026-12-24: "in manual mode the
+      // user should be moving a translucent ghost fader")
+      if (pods.of(id).manual && pods.online) { this.stop(range); this.ghosts.set(keyOf(range), +range.value); this.showGhost(range); return; }
       range.closest<HTMLElement>('.pgf')?.style.setProperty('--pos', range.value);
       pods.set(id, { [range.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: faderAt(+range.value) });
+    });
+    this.element.addEventListener('change', (event) => {
+      const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
+      const target = range && this.ghosts.get(keyOf(range));
+      if (range && typeof target === 'number' && !this.glides.has(keyOf(range))) this.glide(range, faderAt(target));
     });
     const letGo = (event: Event) => { const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]'); if (range) this.held.delete(range.dataset.podFaderIn!); };
     this.element.addEventListener('pointerup', letGo);
@@ -81,6 +95,7 @@ export class P160View {
     this.element.addEventListener('dblclick', (event) => {
       const range = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-pod-fader-in]');
       // Control + click: this fader to unity (src/modules/ctrl-reset.ts). Double-click: back to the keys.
+      if (range) this.stop(range);
       if (range && (event as MouseEvent & { unity?: boolean }).unity) { pods.set(range.dataset.podFaderIn!, { [range.dataset.podFaderK === '1' ? 'fader2' : 'fader1']: 1 }); return; }
       if (range) { const id = range.dataset.podFaderIn!; pods.set(id, { select: pods.of(id).select }); }
     });
@@ -94,6 +109,46 @@ export class P160View {
       this.paint();
     });
     return this;
+  }
+
+  /** Draws the ghost of a fader at the place kept for it, or hides it. */
+  private showGhost(range: HTMLInputElement): void {
+    const ghost = range.closest('.pgf')?.querySelector<HTMLElement>('.p160-ghost');
+    if (!ghost) return;
+    const place = this.ghosts.get(keyOf(range));
+    ghost.hidden = place === undefined;
+    if (place !== undefined) ghost.style.setProperty('--pos', String(place));
+  }
+
+  /** Ends the move of a fader to its ghost, and takes the ghost away. */
+  private stop(range: HTMLInputElement): void {
+    clearInterval(this.glides.get(keyOf(range)));
+    this.glides.delete(keyOf(range));
+    this.ghosts.delete(keyOf(range));
+    this.showGhost(range);
+  }
+
+  /** Ends the moves of the two faders of POD16 `id`. Why: an INPUT key or DUCK takes the faders back. */
+  private stopPod(id: string): void {
+    this.element.querySelectorAll<HTMLInputElement>(`input[data-pod-fader-in="${id}"]`).forEach((range) => this.stop(range));
+  }
+
+  /**
+   * Moves a fader to `target` (a fader of the TAP) in the FADE TIME, then takes the ghost away. The travel is even in
+   * the units of the fader, so the gain follows the law of the transition (LOG: even decibels; CROSS: even voltage).
+   * CUT goes at once.
+   */
+  private glide(range: HTMLInputElement, target: number): void {
+    const id = range.dataset.podFaderIn!, name = range.dataset.podFaderK === '1' ? 'fader2' : 'fader1', fader = name === 'fader2' ? 1 : 0;
+    const pod = pods.of(id), from = pod.hands?.[fader] ?? pod.faders[fader];
+    const seconds = pod.time_s <= 0.011 ? 0 : pod.time_s, started = performance.now();
+    const step = (): void => {
+      const done = seconds ? Math.min(1, (performance.now() - started) / (seconds * 1000)) : 1;
+      pods.set(id, { [name]: +(from + (target - from) * done).toFixed(4) });
+      if (done === 1) this.stop(range);
+    };
+    this.glides.set(keyOf(range), window.setInterval(step, 50));
+    step();
   }
 
   /** Draws the rack again, but not while a tape, a knob or a fader is in use. */
@@ -145,8 +200,8 @@ export class P160View {
     const id = button.dataset.irMod!, key = button.dataset.irKey!, pod = pods.of(id);
     if (key === 'manual') pods.set(id, { manual: !pod.manual });
     else if (key === 'mode') pods.set(id, { mode: MODES[+button.dataset.irVal!] });
-    else if (key === 'duck') { if (pod.manual) pods.set(id, { duck: !pod.duck }); }
-    else if (key === 'select') { if (pod.manual) pods.set(id, { select: +button.dataset.irVal! }); }
+    else if (key === 'duck') { if (pod.manual) { this.stopPod(id); pods.set(id, { duck: !pod.duck }); } }
+    else if (key === 'select') { if (pod.manual) { this.stopPod(id); pods.set(id, { select: +button.dataset.irVal! }); } }
     this.render();
   }
 
@@ -195,10 +250,12 @@ export class P160View {
         in1: pods.online && pod.faders[0] > 0.001, in2: pods.online && pod.faders[1] > 0.001,
       };
       module.querySelectorAll<HTMLElement>('[data-ir-lamp]').forEach((lamp) => lamp.classList.toggle('lit', pods.online && !!on[lamp.dataset.irLamp!]));
+      module.querySelectorAll<HTMLElement>('.p160-manual').forEach((key) => { key.classList.toggle('lit', pods.online && pod.manual); key.setAttribute('aria-pressed', String(pod.manual)); });
       module.querySelectorAll<HTMLButtonElement>('button[data-ir-key="select"], button[data-ir-key="duck"]').forEach((button) => button.classList.toggle('p160-locked', !pod.manual));
     });
     this.element.querySelectorAll<HTMLElement>('[data-pod-fader]').forEach((module) => {
       const id = module.dataset.podFader!;
+      module.querySelectorAll<HTMLInputElement>('input[data-pod-fader-k]').forEach((range) => this.showGhost(range));
       if (this.held.has(id)) return;
       module.querySelectorAll<HTMLInputElement>('input[data-pod-fader-k]').forEach((range) => {
         const cap = capOf(pods.of(id), range.dataset.podFaderK === '1' ? 1 : 0).toFixed(3);

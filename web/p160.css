@@ -26,3 +26,13 @@
 /* the fader's scribble strip (FADER.ts tapes; user, 2026-12-06: "POD 16 needs a yellow name at the bottom like a
    scribble strip"; 2026-12-07: a torn piece of masking tape, the XTM's src/modules/masking-tape.ts) */
 .p160-tape { flex: 0 0 auto; margin: 2px 2px 4px; min-height: 2.4em; font-size: 14px; } /* two lines, nearly the module's width */ /* the tape itself: masking-tape.css */
+/* MANUAL, a wink key across the panel item */
+.p160-mod .p160-manual { width: 100%; height: 40px; }
+/* the two INPUT keys say what they do (user, 2026-12-24: "the dual red buttons need text say take 1 take 2") */
+.p160-mod button[data-ir-key="select"]::after { content: 'TAKE\A 1'; position: absolute; inset: 0; display: grid; place-content: center; white-space: pre; text-align: center; font: 800 9px/10px 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.p160-mod button[data-ir-key="select"][data-ir-val="2"]::after { content: 'TAKE\A 2'; }
+/* INPUT 2's screen reads green (the red dots turned round the wheel) */
+.p160-mod [data-pod-in="in2"] + .dm-select, .p160-mod .dm-select:has([data-pod-in="in2"]), .p160-mod [data-ir-html="in2"] { filter: hue-rotate(125deg); }
+/* the ghost cap that the hand moves in MANUAL */
+.p160-pg .p160-ghost { position: absolute; inset: 0; width: auto; height: auto; opacity: 0.45; pointer-events: none; }
+.p160-pg .p160-ghost[hidden] { display: none; }
