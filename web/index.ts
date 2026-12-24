@@ -23,7 +23,7 @@
  */
 
 import { patchRack } from '../../src/modules/rack-patch';
-import { installKnobDefs, toT, fromT, rxScrewClick } from '../../src/modules/insert-rack';
+import { installKnobDefs, toT, fromT, receiverScrewClick } from '../../src/modules/insert-rack';
 import { knobDragT, wheelT } from '../../src/modules/knob-drag';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVar, drawWhenShown } from '../../src/modules/visible-loop';
@@ -138,7 +138,7 @@ export class P160View {
 
   /** Handles a click on a key: MANUAL, a mode, DUCK or an INPUT key (DUCK and INPUT only with MANUAL on). */
   private click(event: Event): void {
-    if (rxScrewClick(event)) return;
+    if (receiverScrewClick(event)) return;
     if (this.tape(event)) return;
     const button = (event.target as HTMLElement).closest<HTMLElement>('button[data-ir-mod]');
     if (!button) return;

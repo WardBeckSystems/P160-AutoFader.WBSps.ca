@@ -7,7 +7,7 @@
  * Why a separate file: each module face has its own file. Used by: index.ts.
  */
 
-import { rxScrew, rxSlotOpen } from '../../src/modules/insert-rack';
+import { receiverScrew, receiverSlotOpen } from '../../src/modules/insert-rack';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
 import { PG_CAP, PG_UNITY } from '../../src/modules/pg-fader';
 import { pods, type Pod } from './pods';
@@ -56,7 +56,7 @@ export function faderHtml(id: string): string {
   const pick = (field: 'duck_in') => receiverPick(id, pod, field);
   const channels = pod.channels || 2;
   const bars = (io: string) => `<div class="ir-mon-row" data-io="${io}">${Array.from({ length: channels }, (_, channel) => `<i title="${escapeHtml(channelName(channel, channels))}"></i>`).join('')}</div>`;
-  const fader = `<div class="ir-slot p160-slot${rxSlotOpen(`${id}.duck`)}" data-rack-units="1">${rxScrew(`${id}.duck`, `DUCKER ${pod.duck_in_label || 'nothing'}`)}
+  const fader = `<div class="ir-slot p160-slot${receiverSlotOpen(`${id}.duck`)}" data-rack-units="1">${receiverScrew(`${id}.duck`, `DUCKER ${pod.duck_in_label || 'nothing'}`)}
     <div class="wbs-mod-grp ir-rx p160-rx p160-duck-rx${pod.keyed ? ' p160-keyed' : ''}" data-pod-key="${id}">${pick('duck_in')}<div class="ir-mon p160-mon${live ? '' : ' wbs-dim'}" data-pod-mon="${id}" title="INPUT 1, INPUT 2, OUTPUT: a bar per channel">${bars('in1')}${bars('in2')}${bars('out')}</div></div>
     <section class="wbs-mod ir-mod p160-mod p160-fader-mod" data-pod-fader="${id}" aria-label="${escapeHtml(`POD16${number ? ` #${number}` : ''} fader`)}">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>

@@ -6,7 +6,7 @@
  * Why a separate file: each module face has its own file. Used by: index.ts.
  */
 
-import { panelHtml, rxScrew, rxSlotOpen, type Panel, type PanelKnob } from '../../src/modules/insert-rack';
+import { panelHtml, receiverScrew, receiverSlotOpen, type Panel, type PanelKnob } from '../../src/modules/insert-rack';
 import { pods, type Mode } from './pods';
 import { escapeHtml, receiverPick } from './kit';
 
@@ -67,10 +67,10 @@ export function pod16Html(id: string): string {
   const values = { manual: state.manual, mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s };
   // The receivers are hidden in the bottom screw of the module, as on the insert racks (src/modules/insert-rack.ts).
   const said = state.error || [state.in1_label, state.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
-  const pod = `<div class="ir-slot p160-slot${rxSlotOpen(id)}" data-rack-units="1">
+  const pod = `<div class="ir-slot p160-slot${receiverSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
       <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeHtml(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeHtml(state.error || state.out_label || '')}</div>
-    </div>${rxScrew(id, said, !!state.error)}
+    </div>${receiverScrew(id, said, !!state.error)}
     <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeHtml(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Stereo Fader</div>
