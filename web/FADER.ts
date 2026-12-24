@@ -63,7 +63,7 @@ export function faderHtml(id: string): string {
       <div class="wbs-mod-does">Fader</div>
       <div class="wbs-mod-grp p160-fader-grp${dim}">
         ${([0, 1] as const).map((fader) => `<div class="p160-fader-col"><div class="pgf p160-pg" style="--pos:${capOf(pod, fader).toFixed(3)}">${FADER_TICKS}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}
-          <input type="range" class="pgf-range" data-pod-fader-in="${id}" data-pod-fader-k="${fader}" min="0" max="1" step="0.001" value="${capOf(pod, fader).toFixed(3)}" aria-label="${escapeHtml(`${id} fader ${fader + 1}: INPUT ${fader + 1}, off at the bottom, unity at the −15 mark, 15 dB more at the top`)}" title="INPUT ${fader + 1}: off at the bottom, unity at the −15 mark (Ctrl + click: unity; double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div><b class="p160-fader-no" aria-hidden="true">${fader + 1}</b></div>`).join('')}
+          <input type="range" class="pgf-range" data-detents="${positionOf(1).toFixed(3)}" data-pod-fader-in="${id}" data-pod-fader-k="${fader}" min="0" max="1" step="0.001" value="${capOf(pod, fader).toFixed(3)}" aria-label="${escapeHtml(`${id} fader ${fader + 1}: INPUT ${fader + 1}, off at the bottom, unity at the −15 mark, 15 dB more at the top`)}" title="INPUT ${fader + 1}: off at the bottom, unity at the −15 mark (Ctrl + click: unity; double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div><b class="p160-fader-no" aria-hidden="true">${fader + 1}</b></div>`).join('')}
       </div>
       ${maskingTape(tapes, id, tapeDefault(id), { cls: 'p160-tape' })}
     </section></div>`;
