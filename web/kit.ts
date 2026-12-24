@@ -21,7 +21,7 @@ export const receiverPick = (id: string, pod: Pod, field: 'in1' | 'in2' | 'duck_
   const name = field === 'in1' ? 'INPUT 1' : field === 'in2' ? 'INPUT 2' : 'DUCKER';
   // The options of the flows are made once and shared by all picks. A closed pick holds only the picked flow (the
   // XTM (Ward-Beck XTM console) issue #65).
-  const { attr: attributes, opts: options } = flowOptions('p160', () => false, current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` }, own);
+  const { attribute: attributes, options: options } = flowOptions('p160', () => false, current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` }, own);
   const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeHtml(current)}" selected>${escapeHtml(label || current)}</option>` : '';
   return `<select class="ir-rx-pick"${attributes} data-pod-rx="${id}" data-pod-in="${field}"${field === 'duck_in' ? '' : ' data-dm-cols="8" data-dm-rows="2"'} aria-label="${escapeHtml(`${id} ${name} receives`)}"${field === 'duck_in' ? ' title="DUCKER: an interrupt, heard over the program; while it talks the program goes half way down (back up in the FADE TIME)"' : ''}${pods.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the POD16s"'}><option value="">${pods.online ? `${name} —` : 'no TAP'}</option>${lost}${options}</select>`;
 };
