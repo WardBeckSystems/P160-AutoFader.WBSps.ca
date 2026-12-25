@@ -17,7 +17,7 @@ next to it. Ten modules, one bucket.
   time and the inputs and the cross fade button"; 2026-12-07: "this should be called AutoFader").
 
 The POD16 (Ward-Beck Systems, 1998|31, firmware POD16V101) is a unity-gain two-by-one stereo fader. Here it has two
-MXL receivers (INPUT 1, INPUT 2: any flow, 1 … 64 channels), the transition, and one MXL transmitter
+MXL (Media eXchange Layer) receivers (INPUT 1, INPUT 2: any flow, 1 … 64 channels), the transition, and one MXL transmitter
 (`wbs-pod-pod16` …) with as many channels as the wider input. Each POD16 transmits, also with no input (two channels
 of silence at 48 kHz).
 
@@ -196,7 +196,13 @@ The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in `pods.json` next 
 (IS-07, IS-12, the API card, LOGIC) are `pods/<n>/mode`, `manual`, `input`, `input/1`, `input/2`, `duck`, `time`,
 `fader`, `fader1`, `fader2`, `in1`, `in2` and `duck_in`.
 
-A fader value of 1 is unity, and 1.312 is the top (+15 dB).
+A fader value of 1 is unity, and 1.312 is the top (+15 dB). `time_s` is 0.01 … 10 seconds. When MANUAL is off, the
+Tap refuses `select` and `duck`. A POD16 cannot take its own output.
+
+```sh
+curl -s localhost:8467/api/pods -d '{"id":"POD16","time_s":2,"mode":"cross"}'
+curl -s localhost:8467/api/pods -d '{"id":"POD16","select":2}'
+```
 
 ## Parameters
 
@@ -228,19 +234,19 @@ Crate [`wbs-pods`](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tr
 |---|---|
 | `fn status() -> Value` | Gives the state for GET /api/pods: each POD16, the range of the fade time, the modes and the channel limit. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of the bucket (GET /api/plugins): the POD16s of the P160, then each other POD16 made over the API. |
-| `fn post(d: &Map<String, Value>) -> Result<Value, String>` | Does one POST /api/pods and answers with that POD16. |
-| `const TIME_MIN: f64 = 0.01` | The shortest fade time (CUT, 10 ms), s. |
-| `const TIME_MAX: f64 = 10.0` | The longest fade time, s. |
+| `fn post(request: &Map<String, Value>) -> Result<Value, String>` | Does one POST /api/pods and answers with that POD16. |
+| `const SHORTEST_TIME: f64 = 0.01` | The shortest fade time (CUT, 10 milliseconds), seconds. |
+| `const LONGEST_TIME: f64 = 10.0` | The longest fade time, seconds. |
 | `enum Mode` | The fade mode of a POD16, as its front panel keys set it. |
-| `const HEADROOM_DB: f64 = 15.0` | The gain at the top of a side fader, dB: the −15 mark of its scale is unity. |
-| `const FADER_TOP: f64 = 1.0 + HEADROOM_DB / DB_RANGE` | The top of the travel of a side fader: 1 is unity, and past it the dB law goes on up to `HEADROOM_DB`. |
-| `fn gain(mode: Mode, a: f64) -> f64` | Gives the gain of a fader position on the law of the mode (CROSS: linear voltage; LOG and V: linear dB). |
+| `const HEADROOM_DECIBELS: f64 = 15.0` | The gain at the top of a side fader, decibels: the −15 mark of its scale is unity. |
+| `const FADER_TOP: f64 = 1.0 + HEADROOM_DECIBELS / DECIBEL_RANGE` | The top of the travel of a side fader: 1 is unity, and past it the decibel law goes on up to `HEADROOM_DECIBELS`. |
+| `fn gain(mode: Mode, position: f64) -> f64` | Gives the gain of a fader position on the law of the mode (CROSS: linear voltage; LOG and V: linear decibels). |
 | `fn targets(select: u8, duck: bool) -> [f64; 2]` | Gives the target of each input fader: the selected input up, the other off. |
-| `fn fader_targets(mode: Mode, f: f64) -> [f64; 2]` | Gives the targets of the two faders for the side fader at `f`. |
-| `const KEY_DB: f32 = -40.0` | The level of the DUCKER input that counts as signal: a peak over KEY_DB on one of its channels, dBFS. |
-| `const KEY_HOLD_S: f64 = 0.5` | The time that the program stays down after the last peak of the interrupt, s. |
-| `fn advance(mode: Mode, a: &mut [f64; 2], target: [f64; 2], step: f64)` | Moves the two faders one sample towards their targets. |
-| `fn plug()` | Plugs the POD16s into the host, and starts them 3 s later. |
+| `fn fader_targets(mode: Mode, side: f64) -> [f64; 2]` | Gives the targets of the two faders for the side fader at `side`. |
+| `const KEY_DECIBELS: f32 = -40.0` | The level of the DUCKER input that counts as signal: a peak over KEY_DECIBELS on one of its channels, decibels full scale. |
+| `const KEY_HOLD_SECONDS: f64 = 0.5` | The time that the program stays down after the last peak of the interrupt, seconds. |
+| `fn advance(mode: Mode, faders: &mut [f64; 2], target: [f64; 2], step: f64)` | Moves the two faders one sample towards their targets. |
+| `fn plug()` | Plugs the POD16s into the host, and starts them 3 seconds later. |
 | `fn out_flow_id(id: &str) -> String` | Gives the output flow id of a POD16 (POD16.3 → `wbs-pod-pod16-3`). |
 | `const P160: [&str; 5] = ["POD16", "POD16.2", "POD16.3", "POD16.4", "POD …` | The POD16s of the P160 (the XTM's P160 tab: POD16, POD16.2 … POD16.5). |
 | `fn start()` | Brings back the saved POD16s and starts each POD16 of the P160. |
@@ -250,25 +256,25 @@ Crate [`wbs-pods`](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tr
 
 | Export | File | What it is |
 |---|---|---|
-| `const faderAt` | [web/FADER.ts](web/FADER.ts) | Gives the fader of the TAP for the place of the cap: the reverse of `posOf`. |
-| `const capOf` | [web/FADER.ts](web/FADER.ts) | Gives the place of the cap of fader k. |
+| `const faderAt` | [web/FADER.ts](web/FADER.ts) | Gives the fader of the TAP for the place of the cap: the reverse of `positionOf`. |
+| `const capOf` | [web/FADER.ts](web/FADER.ts) | Gives the place of the cap of fader `fader`. |
 | `const tapes` | [web/FADER.ts](web/FADER.ts) | The scribble strips, by POD16, kept in this browser. |
 | `const tapeDefault` | [web/FADER.ts](web/FADER.ts) | Gives the text of a strip with no name: the number of the POD16. |
 | `faderHtml(id)` | [web/FADER.ts](web/FADER.ts) | Draws the fader of one POD16: a slot with the DUCKER and the bars below it. |
 | `const MODES` | [web/POD16.ts](web/POD16.ts) | The modes in the order of the keys. |
-| `const FADE_TIME` | [web/POD16.ts](web/POD16.ts) | The FADE TIME knob: CUT (10 ms) … 10 s on a log travel. |
+| `const FADE_TIME` | [web/POD16.ts](web/POD16.ts) | The FADE TIME knob: CUT (10 milliseconds) … 10 seconds on a logarithmic travel. |
 | `pod16Html(id)` | [web/POD16.ts](web/POD16.ts) | Draws one POD16: a slot with its two receivers and its output below it. |
 | `const P160_IDS` | [web/index.ts](web/index.ts) | The ids of the five POD16s: POD16, POD16.2 … POD16.5. |
 | `class P160View` | [web/index.ts](web/index.ts) | The AUTOFADER (P160) view: draws the bucket, handles the keys, knobs, faders and tapes, and paints the lamps and bars. |
-| `const esc` | [web/kit.ts](web/kit.ts) | Escapes text for HTML. |
-| `const rxPick` | [web/kit.ts](web/kit.ts) | Draws the pick of one receiver: INPUT 1 and INPUT 2 (on the POD16) or DUCKER (on its fader). |
+| `const escapeHtml` | [web/kit.ts](web/kit.ts) | Escapes text for HTML. |
+| `const receiverPick` | [web/kit.ts](web/kit.ts) | Draws the pick of one receiver: INPUT 1 and INPUT 2 (on the POD16) or DUCKER (on its fader). |
 | `const fresh` | [web/pods.ts](web/pods.ts) | Gives a POD16 before the TAP knows it: as the firmware starts (MANUAL, LOG FADE, INPUT 1). |
 | `const podFlowId` | [web/pods.ts](web/pods.ts) | Gives the output flow id of a POD16 (out_flow_id in the TAP). |
 | `const pods` | [web/pods.ts](web/pods.ts) | The one client of the P160 bucket. |
 
 `data-*` handles (the code looks for them): `data-io`, `data-ir-key`, `data-ir-lamp`, `data-ir-mod`, `data-ir-val`, `data-mtape`, `data-pod`, `data-pod-fader`, `data-pod-fader-in`, `data-pod-fader-k`, `data-pod-in`, `data-pod-key`, `data-pod-mon`, `data-pod-rx`.
 
-`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-dm-cols`, `data-dm-rows`, `data-rack-units`, `data-title`.
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-detents`, `data-dm-cols`, `data-dm-rows`, `data-rack-units`, `data-title`.
 <!-- /made:hooks -->
 
 ## Build with it
@@ -284,7 +290,7 @@ wbs-pods = { path = "../../P160.WBSps.ca/rust" }
 The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
 
 ```rust
-//! A fade of 2 s from input 1 to input 2 with the law of the M460, without a flow or a thread.
+//! A fade of 2 seconds from input 1 to input 2 with the law of the M460, without a flow or a thread.
 
 use wbs_pods::{advance, gain, targets, Mode};
 
@@ -318,7 +324,7 @@ npm install && npx vite
 - **As a face**: the XTM mounts this repo as `P160.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/app.ts`):
 
   ```ts
-  mountLazy(p160StageEl, () => import('../P160.WBSps.ca/web'), (m, el) => new m.P160View(el).build());
+  mountLazy(radioFadersStageElement, () => import('../P160.WBSps.ca/web'), (loaded, element) => new loaded.P160View(element).build());
   ```
 - **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
 <!-- /made:reuse -->
@@ -364,6 +370,22 @@ The panel parts come from the XTM's `src/modules/insert-rack.ts`. The fader slot
 
 The repo has two clones: the XTM mounts it as `P160.WBSps.ca/` (for `web/`), and the Audio Tap mounts it as
 `modules/P160.WBSps.ca/` and builds `rust/` in its workspace (the `plugin/` contract of the Tap).
+
+## MIDI 2.0
+
+The MIDI (Musical Instrument Digital Interface) 2.0 profile is a draft: [midi/README.md](midi/README.md) and
+[midi/profile.json](midi/profile.json). `tools/midi2_profiles.py` writes these files. Do not edit them by hand.
+The profile is for the Tap plugin `pods`. It lists the `pods/N/…` parameters.
+
+## Install and deploy
+
+- **Audio Tap:** this repository is the submodule `modules/P160.WBSps.ca` of the
+  [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap). The crate is `wbs-pods`. In the Tap's
+  folder, run `git submodule update --init modules/P160.WBSps.ca`. Then run `cargo build --release`.
+- **Run from source (Linux):** run `bash linux/run.sh` in the Tap's folder.
+- **Install the Tap:** obey the "Quick Start" steps in the Tap's README.
+- **XTM (Ward-Beck XTM console):** this repository is the submodule `P160.WBSps.ca`. Run `npm run build` in the XTM. The
+  XTM maintainer publishes the site with `./deploy.sh`.
 
 ## Licence
 
