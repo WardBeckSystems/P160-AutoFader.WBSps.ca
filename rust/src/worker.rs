@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::lead::Lead;
 use wbs_rackio::pace::{loud, loud64, Pace, MIXER_REST};
-use wbs_rackio::{lock, peaks, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
+use wbs_rackio::{lock, peaks_at_rate, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
 
 /// Starts the worker of a POD16, and stops its old worker first.
 ///
@@ -192,12 +192,13 @@ fn worker(id: &str, pod: &Shared, stop: &AtomicBool) {
         let (output, mix) = {
             let mut guard = lock(pod);
             let channels = guard.channels.max(1);
-            let rate = guard.rate.max(1) as f64;
+            let meter_rate = guard.rate.max(1);
+            let rate = meter_rate as f64;
             // The interrupt: a signal holds the program down for KEY_HOLD_SECONDS.
             if let Some(key_block) = blocks.get(2) {
                 if inputs[2].reader.is_some() {
                     if !key_block.is_empty() {
-                        peaks(key_block, &mut guard.key_peak);
+                        peaks_at_rate(key_block, &mut guard.key_peak, meter_rate);
                     }
                     let limit = 10f32.powf(KEY_DECIBELS / 20.0);
                     let hot = key_block.iter().any(|channel| channel.iter().any(|sample| sample.abs() > limit));
@@ -245,11 +246,11 @@ fn worker(id: &str, pod: &Shared, stop: &AtomicBool) {
             }
             for (input, block) in blocks.iter().enumerate().take(2) {
                 if !block.is_empty() {
-                    peaks(block, &mut guard.input_peak[input]);
+                    peaks_at_rate(block, &mut guard.input_peak[input], meter_rate);
                 }
             }
             let mix32: Vec<Vec<f32>> = mix.iter().map(|channel| channel.iter().map(|sample| *sample as f32).collect()).collect();
-            peaks(&mix32, &mut guard.output_peak);
+            peaks_at_rate(&mix32, &mut guard.output_peak, meter_rate);
             (guard.output.clone(), mix)
         };
         // Sound in (the key too) or out keeps the short pace; a fader that moves too (its ramp must run smoothly).
