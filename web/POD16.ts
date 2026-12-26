@@ -8,7 +8,8 @@
 
 import { panelHtml, receiverScrew, receiverSlotOpen, type Panel, type PanelKnob } from '../../src/modules/insert-rack';
 import { pods, type Mode } from './pods';
-import { escapeHtml, receiverPick } from './kit';
+import { receiverPick } from './kit';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** The modes in the order of the keys. Why: the panel keys send their index. */
 export const MODES: Mode[] = ['log', 'cross', 'v'];
@@ -70,9 +71,9 @@ export function pod16Html(id: string): string {
   const manual = `<button type="button" class="mf-wink p160-manual${pods.online && state.manual ? ' lit' : ''}" data-ir-mod="${id}" data-ir-key="manual" aria-label="MANUAL" aria-pressed="${state.manual}" title="MANUAL: the INPUT keys, DUCK and a fader's ghost act"${pods.online ? '' : ' disabled'}><span class="mf-lens"></span></button>`;
   const pod = `<div class="ir-slot p160-slot${receiverSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
-      <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeHtml(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeHtml(state.error || state.out_label || '')}</div>
+      <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeMarkup(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeMarkup(state.error || state.out_label || '')}</div>
     </div>${receiverScrew(id, said, !!state.error)}
-    <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeHtml(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
+    <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeMarkup(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Stereo Fader</div>
       <div class="wbs-mod-grp ir-panel-grp${dim}">${panelHtml({ id }, POD16_PANEL, values, { in1: pick('in1'), in2: pick('in2'), manual })}</div>

@@ -9,10 +9,8 @@
 import { racks } from '../../src/audio/engine/racks';
 import { flowOptions } from '../../src/modules/flow-options';
 import { pods, podFlowId, type Pod } from './pods';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
-/** Escapes text for HTML. */
-export const escapeHtml = (value: unknown): string =>
-  String(value ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 
 /** Draws the pick of one receiver: INPUT 1 and INPUT 2 (on the POD16) or DUCKER (on its fader). It lists each flow but the output of the POD16. Why: a POD16 must not take its own output. */
 export const receiverPick = (id: string, pod: Pod, field: 'in1' | 'in2' | 'duck_in'): string => {
@@ -22,6 +20,6 @@ export const receiverPick = (id: string, pod: Pod, field: 'in1' | 'in2' | 'duck_
   // The options of the flows are made once and shared by all picks. A closed pick holds only the picked flow (the
   // XTM (Ward-Beck XTM console) issue #65).
   const { attribute: attributes, options: options } = flowOptions('p160', () => false, current, { title: (flow) => `${flow.domain} · ${flow.channels} ch · ${flow.rate / 1000} kHz` }, own);
-  const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeHtml(current)}" selected>${escapeHtml(label || current)}</option>` : '';
-  return `<select class="ir-rx-pick"${attributes} data-pod-rx="${id}" data-pod-in="${field}"${field === 'duck_in' ? '' : ' data-dm-cols="8" data-dm-rows="2"'} aria-label="${escapeHtml(`${id} ${name} receives`)}"${field === 'duck_in' ? ' title="DUCKER: an interrupt, heard over the program; while it talks the program goes half way down (back up in the FADE TIME)"' : ''}${pods.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the POD16s"'}><option value="">${pods.online ? `${name} —` : 'no TAP'}</option>${lost}${options}</select>`;
+  const lost = current && !racks.flows.some((flow) => flow.id === current) ? `<option value="${escapeMarkup(current)}" selected>${escapeMarkup(label || current)}</option>` : '';
+  return `<select class="ir-rx-pick"${attributes} data-pod-rx="${id}" data-pod-in="${field}"${field === 'duck_in' ? '' : ' data-dm-cols="8" data-dm-rows="2"'} aria-label="${escapeMarkup(`${id} ${name} receives`)}"${field === 'duck_in' ? ' title="DUCKER: an interrupt, heard over the program; while it talks the program goes half way down (back up in the FADE TIME)"' : ''}${pods.online ? '' : ' disabled title="Start the Ward-Beck Audio Tap: it runs the POD16s"'}><option value="">${pods.online ? `${name} —` : 'no TAP'}</option>${lost}${options}</select>`;
 };

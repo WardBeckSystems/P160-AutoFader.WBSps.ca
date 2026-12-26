@@ -11,7 +11,8 @@ import { receiverScrew, receiverSlotOpen } from '../../src/modules/insert-rack';
 import { maskingTape, tapeStore } from '../../src/modules/masking-tape';
 import { PG_CAP, PG_UNITY } from '../../src/modules/pg-fader';
 import { pods, type Pod } from './pods';
-import { escapeHtml, receiverPick } from './kit';
+import { receiverPick } from './kit';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** The channel names of the common layouts. Why: the bars show a name for each channel. */
 const LAYOUTS: Record<number, string[]> = { 2: ['L', 'R'], 6: ['L', 'R', 'C', 'LFE', 'Ls', 'Rs'], 8: ['L', 'R', 'C', 'LFE', 'Ls', 'Rs', 'Lrs', 'Rrs'] };
@@ -55,15 +56,15 @@ export function faderHtml(id: string): string {
   const number = (id.split('.')[1] ?? '');
   const pick = (field: 'duck_in') => receiverPick(id, pod, field);
   const channels = pod.channels || 2;
-  const bars = (io: string) => `<div class="ir-mon-row" data-io="${io}">${Array.from({ length: channels }, (_, channel) => `<i title="${escapeHtml(channelName(channel, channels))}"></i>`).join('')}</div>`;
+  const bars = (io: string) => `<div class="ir-mon-row" data-io="${io}">${Array.from({ length: channels }, (_, channel) => `<i title="${escapeMarkup(channelName(channel, channels))}"></i>`).join('')}</div>`;
   const fader = `<div class="ir-slot p160-slot${receiverSlotOpen(`${id}.duck`)}" data-rack-units="1">${receiverScrew(`${id}.duck`, `DUCKER ${pod.duck_in_label || 'nothing'}`)}
     <div class="wbs-mod-grp ir-rx p160-rx p160-duck-rx${pod.keyed ? ' p160-keyed' : ''}" data-pod-key="${id}">${pick('duck_in')}<div class="ir-mon p160-mon${live ? '' : ' wbs-dim'}" data-pod-mon="${id}" title="INPUT 1, INPUT 2, OUTPUT: a bar per channel">${bars('in1')}${bars('in2')}${bars('out')}</div></div>
-    <section class="wbs-mod ir-mod p160-mod p160-fader-mod" data-pod-fader="${id}" aria-label="${escapeHtml(`POD16${number ? ` #${number}` : ''} fader`)}">
+    <section class="wbs-mod ir-mod p160-mod p160-fader-mod" data-pod-fader="${id}" aria-label="${escapeMarkup(`POD16${number ? ` #${number}` : ''} fader`)}">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
       <div class="wbs-mod-does">Fader</div>
       <div class="wbs-mod-grp p160-fader-grp${dim}">
         ${([0, 1] as const).map((fader) => `<div class="p160-fader-col"><div class="pgf p160-pg" style="--pos:${capOf(pod, fader).toFixed(3)}">${FADER_TICKS}<i class="pgf-slot" aria-hidden="true"></i>${PG_CAP}<div class="pgf p160-ghost" aria-hidden="true" hidden>${PG_CAP}</div>
-          <input type="range" class="pgf-range" data-detents="${positionOf(1).toFixed(3)}" data-pod-fader-in="${id}" data-pod-fader-k="${fader}" min="0" max="1" step="0.001" value="${capOf(pod, fader).toFixed(3)}" aria-label="${escapeHtml(`${id} fader ${fader + 1}: INPUT ${fader + 1}, off at the bottom, unity at the −15 mark, 15 dB more at the top`)}" title="INPUT ${fader + 1}: off at the bottom, unity at the −15 mark (Ctrl + click: unity; double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div><b class="p160-fader-no" aria-hidden="true">${fader + 1}</b></div>`).join('')}
+          <input type="range" class="pgf-range" data-detents="${positionOf(1).toFixed(3)}" data-pod-fader-in="${id}" data-pod-fader-k="${fader}" min="0" max="1" step="0.001" value="${capOf(pod, fader).toFixed(3)}" aria-label="${escapeMarkup(`${id} fader ${fader + 1}: INPUT ${fader + 1}, off at the bottom, unity at the −15 mark, 15 dB more at the top`)}" title="INPUT ${fader + 1}: off at the bottom, unity at the −15 mark (Ctrl + click: unity; double-click: back to the POD16's keys)"${pods.online ? '' : ' disabled'}></div><b class="p160-fader-no" aria-hidden="true">${fader + 1}</b></div>`).join('')}
       </div>
       ${maskingTape(tapes, id, tapeDefault(id), { cls: 'p160-tape' })}
     </section></div>`;
