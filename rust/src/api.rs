@@ -70,7 +70,7 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
             pod.mode = Mode::parse(mode.as_str().unwrap_or_default()).ok_or("mode must be log, cross or v")?;
         }
         if let Some(manual) = request.get("manual") {
-            pod.manual = wbs_pyshim::truthy(manual);
+            pod.manual = wbs_values::is_switched_on(manual);
         }
         if let Some(time) = request.get("time_s") {
             pod.time_seconds = time.as_f64().ok_or("time_s must be a number")?.clamp(SHORTEST_TIME, LONGEST_TIME);
@@ -89,7 +89,7 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
             if !pod.manual {
                 return Err(format!("{id}: MANUAL is off, DUCK is locked out"));
             }
-            pod.duck = wbs_pyshim::truthy(duck);
+            pod.duck = wbs_values::is_switched_on(duck);
             pod.fader = None;
             pod.hands = None;
         }
