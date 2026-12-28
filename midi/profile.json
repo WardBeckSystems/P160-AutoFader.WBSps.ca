@@ -31,7 +31,8 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
       "parameters": [
         {
@@ -106,6 +107,170 @@
           "max": 10.0,
           "step": 0.01,
           "unit": "s"
+        }
+      ],
+      "blocks": [
+        {
+          "name": "POD16/inputs",
+          "label": "INPUT 1 / 2",
+          "role": "input",
+          "parameters": [
+            "pods/N/in1",
+            "pods/N/in2"
+          ]
+        },
+        {
+          "name": "POD16/duck_input",
+          "label": "DUCKER INPUT",
+          "role": "input",
+          "parameters": [
+            "pods/N/duck_in"
+          ]
+        },
+        {
+          "name": "POD16/detector",
+          "label": "KEY DETECTOR",
+          "role": "detector",
+          "parameters": []
+        },
+        {
+          "name": "POD16/keys",
+          "label": "INPUT / DUCK KEYS",
+          "role": "control",
+          "parameters": [
+            "pods/N/input",
+            "pods/N/input/N",
+            "pods/N/duck",
+            "pods/N/manual"
+          ]
+        },
+        {
+          "name": "POD16/hands",
+          "label": "FADERS 1 / 2",
+          "role": "control",
+          "parameters": [
+            "pods/N/fader",
+            "pods/N/fader1",
+            "pods/N/fader2"
+          ]
+        },
+        {
+          "name": "POD16/transition",
+          "label": "FADE TIME",
+          "role": "processor",
+          "parameters": [
+            "pods/N/time"
+          ]
+        },
+        {
+          "name": "POD16/law",
+          "label": "LOG / CROSS / V",
+          "role": "processor",
+          "parameters": [
+            "pods/N/mode"
+          ]
+        },
+        {
+          "name": "POD16/duck_gain",
+          "label": "DUCK GAIN",
+          "role": "dynamics",
+          "parameters": []
+        },
+        {
+          "name": "POD16/gains",
+          "label": "FADE GAINS",
+          "role": "gain",
+          "parameters": []
+        },
+        {
+          "name": "POD16/sum",
+          "label": "SUM",
+          "role": "mixer",
+          "parameters": []
+        },
+        {
+          "name": "POD16/meters",
+          "label": "METERS",
+          "role": "meter",
+          "parameters": []
+        },
+        {
+          "name": "POD16/output",
+          "label": "POD OUT",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "POD16/inputs",
+          "destination": "POD16/gains",
+          "control": false
+        },
+        {
+          "source": "POD16/gains",
+          "destination": "POD16/sum",
+          "control": false
+        },
+        {
+          "source": "POD16/sum",
+          "destination": "POD16/output",
+          "control": false
+        },
+        {
+          "source": "POD16/duck_input",
+          "destination": "POD16/sum",
+          "control": false
+        },
+        {
+          "source": "POD16/duck_input",
+          "destination": "POD16/detector",
+          "control": false
+        },
+        {
+          "source": "POD16/detector",
+          "destination": "POD16/duck_gain",
+          "control": true
+        },
+        {
+          "source": "POD16/duck_gain",
+          "destination": "POD16/gains",
+          "control": true
+        },
+        {
+          "source": "POD16/keys",
+          "destination": "POD16/transition",
+          "control": true
+        },
+        {
+          "source": "POD16/hands",
+          "destination": "POD16/transition",
+          "control": true
+        },
+        {
+          "source": "POD16/transition",
+          "destination": "POD16/law",
+          "control": true
+        },
+        {
+          "source": "POD16/law",
+          "destination": "POD16/gains",
+          "control": true
+        },
+        {
+          "source": "POD16/inputs",
+          "destination": "POD16/meters",
+          "control": false
+        },
+        {
+          "source": "POD16/sum",
+          "destination": "POD16/meters",
+          "control": false
+        },
+        {
+          "source": "POD16/duck_input",
+          "destination": "POD16/meters",
+          "control": false
         }
       ]
     }

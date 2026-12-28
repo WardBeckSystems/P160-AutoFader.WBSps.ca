@@ -1,5 +1,44 @@
 # P160-AutoFader.WBSps.ca: the AUTOFADER (P160) bucket
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### POD16 AutoFader and its fader module
+
+```mermaid
+flowchart LR
+    POD16__inputs(["INPUT 1 / 2"])
+    POD16__duck_input(["DUCKER INPUT"])
+    POD16__detector>"KEY DETECTOR"]
+    POD16__keys[["INPUT / DUCK KEYS"]]
+    POD16__hands[["FADERS 1 / 2"]]
+    POD16__transition["FADE TIME"]
+    POD16__law["LOG / CROSS / V"]
+    POD16__duck_gain["DUCK GAIN"]
+    POD16__gains[/"FADE GAINS"\]
+    POD16__sum(("SUM"))
+    POD16__meters>"METERS"]
+    POD16__output(["POD OUT"])
+    POD16__inputs --> POD16__gains
+    POD16__gains --> POD16__sum
+    POD16__sum --> POD16__output
+    POD16__duck_input --> POD16__sum
+    POD16__duck_input --> POD16__detector
+    POD16__detector -.-> POD16__duck_gain
+    POD16__duck_gain -.-> POD16__gains
+    POD16__keys -.-> POD16__transition
+    POD16__hands -.-> POD16__transition
+    POD16__transition -.-> POD16__law
+    POD16__law -.-> POD16__gains
+    POD16__inputs --> POD16__meters
+    POD16__sum --> POD16__meters
+    POD16__duck_input --> POD16__meters
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|

@@ -1,0 +1,178 @@
+{
+ "format": 1,
+ "devices": [
+  {
+   "device": "POD16",
+   "title": "AutoFader and its fader module",
+   "plugin": "pods",
+   "source": [
+    "rust/src/worker.rs",
+    "rust/src/law.rs",
+    "rust/src/lib.rs",
+    "rust/src/api.rs"
+   ],
+   "blocks": [
+    {
+     "id": "inputs",
+     "label": "INPUT 1 / 2",
+     "role": "input",
+     "does": "Two flows; no rate conversion, different rates are reported",
+     "parameters": [
+      "pods/N/in1",
+      "pods/N/in2"
+     ]
+    },
+    {
+     "id": "duck_input",
+     "label": "DUCKER INPUT",
+     "role": "input",
+     "does": "A third flow that keys the ducker",
+     "parameters": [
+      "pods/N/duck_in"
+     ]
+    },
+    {
+     "id": "detector",
+     "label": "KEY DETECTOR",
+     "role": "detector",
+     "does": "Any sample above -40 dBFS keys; hold 0.5 s"
+    },
+    {
+     "id": "keys",
+     "label": "INPUT / DUCK KEYS",
+     "role": "control",
+     "does": "Hand keys act in MANUAL: picked input full and the other off; DUCK puts the picked one at half travel and the other full",
+     "parameters": [
+      "pods/N/input",
+      "pods/N/input/N",
+      "pods/N/duck",
+      "pods/N/manual"
+     ]
+    },
+    {
+     "id": "hands",
+     "label": "FADERS 1 / 2",
+     "role": "control",
+     "does": "One side fader 0 to 1, or two faders 0 to 1.31 (unity at 1, up to +15 dB)",
+     "parameters": [
+      "pods/N/fader",
+      "pods/N/fader1",
+      "pods/N/fader2"
+     ]
+    },
+    {
+     "id": "transition",
+     "label": "FADE TIME",
+     "role": "processor",
+     "does": "Moves the fader positions linearly over 0.01 to 10 s (10 ms under a hand); in V one falls before the other rises",
+     "parameters": [
+      "pods/N/time"
+     ]
+    },
+    {
+     "id": "law",
+     "label": "LOG / CROSS / V",
+     "role": "processor",
+     "does": "LOG and V: 48.1 dB over the travel, off at the bottom; CROSS: gain equals the position",
+     "parameters": [
+      "pods/N/mode"
+     ]
+    },
+    {
+     "id": "duck_gain",
+     "label": "DUCK GAIN",
+     "role": "dynamics",
+     "does": "Both inputs go down to the half-travel gain in 10 ms and come back over FADE TIME"
+    },
+    {
+     "id": "gains",
+     "label": "FADE GAINS",
+     "role": "gain",
+     "does": "Each input times its law gain and the duck gain"
+    },
+    {
+     "id": "sum",
+     "label": "SUM",
+     "role": "mixer",
+     "does": "Input 1 + input 2, plus the ducker input at unity while it keys or the gain recovers"
+    },
+    {
+     "id": "meters",
+     "label": "METERS",
+     "role": "meter",
+     "does": "Peaks of input 1, input 2, ducker and output"
+    },
+    {
+     "id": "output",
+     "label": "POD OUT",
+     "role": "output",
+     "does": "One flow, as wide as the wider input"
+    }
+   ],
+   "connections": [
+    [
+     "inputs",
+     "gains"
+    ],
+    [
+     "gains",
+     "sum"
+    ],
+    [
+     "sum",
+     "output"
+    ],
+    [
+     "duck_input",
+     "sum"
+    ],
+    [
+     "duck_input",
+     "detector"
+    ],
+    [
+     "detector",
+     "duck_gain",
+     "control"
+    ],
+    [
+     "duck_gain",
+     "gains",
+     "control"
+    ],
+    [
+     "keys",
+     "transition",
+     "control"
+    ],
+    [
+     "hands",
+     "transition",
+     "control"
+    ],
+    [
+     "transition",
+     "law",
+     "control"
+    ],
+    [
+     "law",
+     "gains",
+     "control"
+    ],
+    [
+     "inputs",
+     "meters"
+    ],
+    [
+     "sum",
+     "meters"
+    ],
+    [
+     "duck_input",
+     "meters"
+    ]
+   ]
+  }
+ ]
+}
