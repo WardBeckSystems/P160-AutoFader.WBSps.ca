@@ -214,7 +214,7 @@ pub const P160: [&str; 5] = ["POD16", "POD16.2", "POD16.3", "POD16.4", "POD16.5"
 ///
 /// An empty input of POD16 … POD16.4 gets an M7886 announcer, two for each POD16 (user, 2026-12-06: "all the
 /// announcers should feed this by default"): POD16 gets announcers 1 + 2, POD16.2 gets 3 + 4 … POD16.4 gets 7 + 8
-/// (COMS.WBSps.ca/rust wbs-coms-mic<number>). An input that the user picked stays as picked.
+/// (SUB MODULE - COMS.WBSps.ca/rust wbs-coms-mic<number>). An input that the user picked stays as picked.
 ///
 /// Why: plugin.rs calls it when the Tap starts.
 pub fn start() {

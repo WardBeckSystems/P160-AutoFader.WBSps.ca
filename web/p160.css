@@ -1,5 +1,5 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
-/* The P160 rack (P160.WBSps.ca/web/index.ts): POD16 faces drawn like the insert racks' panels
+/* The P160 rack (SUB MODULE - P160.WBSps.ca/web/index.ts): POD16 faces drawn like the insert racks' panels
    (css/components/insert-rack.css), each with its fader module; materials and ink from the theme tokens. */
 /* two receivers and the transmitter under the POD16; under its fader the bars: INPUT 1, INPUT 2, OUTPUT */
 .p160-rx { gap: 2px; }
