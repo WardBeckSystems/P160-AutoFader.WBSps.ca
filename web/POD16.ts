@@ -68,7 +68,7 @@ export function pod16Html(id: string): string {
   const values = { mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s };
   // The receivers are hidden in the bottom screw of the module, as on the insert racks (src/modules/insert-rack.ts).
   const said = state.error || [state.in1_label, state.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
-  const manual = `<button type="button" class="mf-wink p160-manual${pods.online && state.manual ? ' lit' : ''}" data-ir-mod="${id}" data-ir-key="manual" aria-label="MANUAL" aria-pressed="${state.manual}" title="MANUAL: the INPUT keys, DUCK and a fader's ghost act"${pods.online ? '' : ' disabled'}><span class="mf-lens"></span></button>`;
+  const manual = `<button type="button" class="mf-wink p160-manual${pods.online && state.manual ? ' lit' : ''}" data-ir-mod="${id}" data-ir-key="manual" aria-label="MANUAL" aria-pressed="${escapeMarkup(state.manual)}" title="MANUAL: the INPUT keys, DUCK and a fader's ghost act"${pods.online ? '' : ' disabled'}><span class="mf-lens"></span></button>`;
   const pod = `<div class="ir-slot p160-slot${receiverSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
       <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeMarkup(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeMarkup(state.error || state.out_label || '')}</div>
