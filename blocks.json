@@ -8,6 +8,7 @@
    "source": [
     "rust/src/worker.rs",
     "rust/src/law.rs",
+    "rust/src/timing.rs",
     "rust/src/lib.rs",
     "rust/src/api.rs"
    ],
@@ -61,12 +62,33 @@
      ]
     },
     {
+     "id": "release",
+     "label": "FORCED RELEASE",
+     "role": "control",
+     "does": "After a take, goes back to the other input when the release time is over (0: never); a key, DUCK or a hand ends the wait",
+     "parameters": [
+      "pods/N/release"
+     ]
+    },
+    {
+     "id": "rehearse",
+     "label": "REHEARSE",
+     "role": "control",
+     "does": "While held, the fade goes to the other input; let go, it comes back in at most 0.5 s; the keys and the hands stay as they are",
+     "parameters": [
+      "pods/N/rehearse"
+     ]
+    },
+    {
      "id": "transition",
      "label": "FADE TIME",
      "role": "processor",
-     "does": "Moves the fader positions linearly over 0.01 to 10 s (10 ms under a hand); in V one falls before the other rises",
+     "does": "Moves the fader positions linearly: the one that rises over FADE TIME, the one that falls over the time OUT (0.01 to 10 s; 10 ms under a hand), each after its delay; in V one falls before the other rises",
      "parameters": [
-      "pods/N/time"
+      "pods/N/time",
+      "pods/N/time_out",
+      "pods/N/delay_in",
+      "pods/N/delay_out"
      ]
     },
     {
@@ -147,6 +169,16 @@
     ],
     [
      "hands",
+     "transition",
+     "control"
+    ],
+    [
+     "release",
+     "transition",
+     "control"
+    ],
+    [
+     "rehearse",
      "transition",
      "control"
     ],

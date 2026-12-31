@@ -36,6 +36,22 @@
       ],
       "parameters": [
         {
+          "path": "pods/N/delay_in",
+          "kind": "number",
+          "min": 0.0,
+          "max": 10.0,
+          "step": 0.01,
+          "unit": "s"
+        },
+        {
+          "path": "pods/N/delay_out",
+          "kind": "number",
+          "min": 0.0,
+          "max": 10.0,
+          "step": 0.01,
+          "unit": "s"
+        },
+        {
           "path": "pods/N/duck",
           "kind": "bool"
         },
@@ -101,9 +117,29 @@
           ]
         },
         {
+          "path": "pods/N/rehearse",
+          "kind": "bool"
+        },
+        {
+          "path": "pods/N/release",
+          "kind": "number",
+          "min": 0.0,
+          "max": 3600.0,
+          "step": 0.1,
+          "unit": "s"
+        },
+        {
           "path": "pods/N/time",
           "kind": "number",
           "min": 0.01,
+          "max": 10.0,
+          "step": 0.01,
+          "unit": "s"
+        },
+        {
+          "path": "pods/N/time_out",
+          "kind": "number",
+          "min": 0.0,
           "max": 10.0,
           "step": 0.01,
           "unit": "s"
@@ -155,11 +191,30 @@
           ]
         },
         {
+          "name": "POD16/release",
+          "label": "FORCED RELEASE",
+          "role": "control",
+          "parameters": [
+            "pods/N/release"
+          ]
+        },
+        {
+          "name": "POD16/rehearse",
+          "label": "REHEARSE",
+          "role": "control",
+          "parameters": [
+            "pods/N/rehearse"
+          ]
+        },
+        {
           "name": "POD16/transition",
           "label": "FADE TIME",
           "role": "processor",
           "parameters": [
-            "pods/N/time"
+            "pods/N/time",
+            "pods/N/time_out",
+            "pods/N/delay_in",
+            "pods/N/delay_out"
           ]
         },
         {
@@ -244,6 +299,16 @@
         },
         {
           "source": "POD16/hands",
+          "destination": "POD16/transition",
+          "control": true
+        },
+        {
+          "source": "POD16/release",
+          "destination": "POD16/transition",
+          "control": true
+        },
+        {
+          "source": "POD16/rehearse",
           "destination": "POD16/transition",
           "control": true
         },

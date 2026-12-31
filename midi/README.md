@@ -21,6 +21,8 @@ Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 
 | Parameter | Kind |
 |---|---|
+| `pods/N/delay_in` | number |
+| `pods/N/delay_out` | number |
 | `pods/N/duck` | bool |
 | `pods/N/duck_in` | text |
 | `pods/N/fader` | number |
@@ -32,4 +34,7 @@ Blocks and connections: [BLOCKS.md](../BLOCKS.md).
 | `pods/N/input/N` | action |
 | `pods/N/manual` | bool |
 | `pods/N/mode` | enum |
+| `pods/N/rehearse` | bool |
+| `pods/N/release` | number |
 | `pods/N/time` | number |
+| `pods/N/time_out` | number |
