@@ -63,7 +63,7 @@ mod plugin;
 mod store;
 mod worker;
 pub use api::{devices, post, status};
-pub use law::{advance, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
+pub use law::{advance, advance_apart, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
 pub use plugin::plug;
 
 use serde_json::{json, Value};
