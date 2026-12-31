@@ -172,9 +172,9 @@ export class P160View {
   /** Turns the pointers of the two time knobs of POD16 `id` to their times, and sets their titles. Why: OUT follows IN while it is "same", and a knob in the hand is not drawn again. */
   private pointKnobs(id: string): void {
     const pod = pods.of(id);
-    this.element.querySelectorAll<HTMLElement>(`.ir-knob[data-ir-mod="${id}"]`).forEach((knob) => {
+    this.element.querySelectorAll<HTMLElement>('.ir-knob[data-ir-mod]').forEach((knob) => {
       const key = knob.dataset.irKey!, panelKnob = TIME_KNOBS[key];
-      if (!panelKnob) return;
+      if (knob.dataset.irMod !== id || !panelKnob) return;
       const rotation = `rotate(${(-150 + 300 * toT(panelKnob, knobSeconds(pod, key))).toFixed(1)})`;
       knob.querySelectorAll('.ir-rot').forEach((group) => { if (group.getAttribute('transform') !== rotation) group.setAttribute('transform', rotation); });
       const title = knobTitle(pod, key);

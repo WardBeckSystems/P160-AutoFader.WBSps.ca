@@ -79,13 +79,10 @@ const POD16_PANEL: Panel = {
 export const releaseText = (pod: Pod): string => (typeof pod.release_left_s === 'number' ? `BACK TO INPUT ${pod.select === 2 ? 1 : 2} IN ${Math.ceil(pod.release_left_s)} S` : '');
 /** Tells if REHEARSE can be held: the Tap answers and knows it, and MANUAL is on (the Tap refuses it with MANUAL off, as the INPUT keys). */
 export const canRehearse = (pod: Pod): boolean => pods.online && hasTimes(pod) && pod.manual;
-/**
- * Draws REHEARSE and the line of the forced release, in the drawer of the bottom screw. REHEARSE is a key that is held:
- * while it is down, the output really fades to the other input; let go, it comes back (index.ts sends both).
- */
-const rehearseHtml = (id: string, pod: Pod): string =>
-  `<button type="button" class="wbs-key p160-rehearse${pod.rehearse ? ' active' : ''}" data-pod-rehearse="${id}" aria-pressed="${!!pod.rehearse}" aria-label="${escapeMarkup(`${id} REHEARSE: hold`)}" title="${escapeMarkup(hasTimes(pod) || !pods.online ? 'REHEARSE: hold it to hear the fade to the other input on the output, with its delays and times; let go to come back (MANUAL on)' : 'REHEARSE: this Audio Tap does not have it (update the Tap)')}"${canRehearse(pod) ? '' : ' disabled'}>REHEARSE</button>`
-  + `<div class="ir-tx ir-tx-note p160-release" data-pod-release="${id}" aria-live="polite">${escapeMarkup(releaseText(pod))}</div>`;
+/** Gives the title of REHEARSE: what it does, or that this Audio Tap does not have it. */
+const rehearseTitle = (pod: Pod): string => (hasTimes(pod) || !pods.online
+  ? 'REHEARSE: hold it to hear the fade to the other input on the output, with its delays and times; let go to come back (MANUAL on)'
+  : 'REHEARSE: this Audio Tap does not have it (update the Tap)');
 
 /** Draws one POD16: a slot with its two receivers and its output below it. Why: index.ts draws five. */
 export function pod16Html(id: string): string {
@@ -95,12 +92,15 @@ export function pod16Html(id: string): string {
   const pick = (field: 'in1' | 'in2') => receiverPick(id, state, field);
   const values = { mode: MODES.indexOf(state.mode), select: state.select, duck: state.duck, time_s: state.time_s, time_out_s: timeOut(state) };
   // The receivers are hidden in the bottom screw of the module, as on the insert racks (src/modules/insert-rack.ts).
+  // REHEARSE and the line of the forced release are in that drawer too. REHEARSE is a key that is held: while it is
+  // down, the output really fades to the other input; let go, it comes back (index.ts sends both).
   const said = state.error || [state.in1_label, state.in2_label].filter(Boolean).join(' · ') || (pods.online ? 'receiving nothing' : 'needs the Ward-Beck Audio Tap');
   const manual = `<button type="button" class="mf-wink p160-manual${pods.online && state.manual ? ' lit' : ''}" data-ir-mod="${id}" data-ir-key="manual" aria-label="MANUAL" aria-pressed="${escapeMarkup(state.manual)}" title="MANUAL: the INPUT keys, DUCK and a fader's ghost act"${pods.online ? '' : ' disabled'}><span class="mf-lens"></span></button>`;
   const pod = `<div class="ir-slot p160-slot${receiverSlotOpen(id)}" data-rack-units="1">
     <div class="wbs-mod-grp ir-rx p160-rx" data-title="RECEIVERS">
       <div class="ir-tx${state.error ? ' ir-tx-err' : ''}" title="${escapeMarkup(state.error || (state.out_flow ? `transmits ${state.out_flow}` : ''))}">${escapeMarkup(state.error || state.out_label || '')}</div>
-      ${rehearseHtml(id, state)}
+      <button type="button" class="wbs-key p160-rehearse${state.rehearse ? ' active' : ''}" data-pod-rehearse="${escapeMarkup(id)}" aria-pressed="${!!state.rehearse}" aria-label="${escapeMarkup(`${id} REHEARSE: hold`)}" title="${escapeMarkup(rehearseTitle(state))}"${canRehearse(state) ? '' : ' disabled'}>REHEARSE</button>
+      <div class="ir-tx ir-tx-note p160-release" data-pod-release="${escapeMarkup(id)}" aria-live="polite">${escapeMarkup(releaseText(state))}</div>
     </div>${receiverScrew(id, said, !!state.error)}
     <section class="wbs-mod ir-mod p160-mod" data-pod="${id}" aria-label="${escapeMarkup(`AutoFader${number ? ` #${number}` : ''}`)}" title="AutoFader (the POD16 of 1998|31)">
       <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>POD16</span></div>
