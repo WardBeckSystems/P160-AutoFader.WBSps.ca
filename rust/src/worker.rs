@@ -9,7 +9,7 @@
 //! allocation_tests.rs is the proof).
 
 use crate::clerk::PodClerk;
-use crate::law::{advance, gain, FADER_SECONDS, KEY_DECIBELS, KEY_HOLD_SECONDS, SHORTEST_TIME};
+use crate::law::{gain, KEY_DECIBELS, KEY_HOLD_SECONDS, SHORTEST_TIME};
 use crate::{Pod, Shared};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -289,8 +289,7 @@ fn follow_key(pod: &mut Pod, key_block: Block, frame_count: usize) {
 /// Moves the faders and the gain under the interrupt one sample at a time, and adds the inputs into the silent `mix`.
 fn fade(pod: &mut Pod, blocks: &[Block; INPUTS], mix: &mut [Vec<f64>]) {
     let rate = pod.rate.max(1) as f64;
-    let time = if pod.fader.is_some() || pod.hands.is_some() { FADER_SECONDS } else { pod.time_seconds.max(SHORTEST_TIME) };
-    let (target, step, mode) = (pod.target(), 1.0 / (time * rate), pod.mode);
+    let mode = pod.mode;
     let [first, second, key_block] = blocks.map(Option::unwrap_or_default);
     // The gain of the program under the interrupt: down in CUT, back up in the fade time.
     let (low, down, up) = (gain(mode, 0.5), 1.0 / (SHORTEST_TIME * rate), 1.0 / (pod.time_seconds.max(SHORTEST_TIME) * rate));
@@ -299,8 +298,8 @@ fn fade(pod: &mut Pod, blocks: &[Block; INPUTS], mix: &mut [Vec<f64>]) {
         let key_target = if key_on { low } else { 1.0 };
         pod.key_gain = if pod.key_gain > key_target { (pod.key_gain - down).max(key_target) } else { (pod.key_gain + up).min(key_target) };
         let key_gain = pod.key_gain;
-        // The faders move one sample towards their targets.
-        advance(mode, &mut pod.faders, target, step);
+        // The faders move one sample towards their targets, each direction in its own time (timing.rs).
+        pod.move_faders(rate);
         let (first_gain, second_gain) = (gain(mode, pod.faders[0]) * key_gain, gain(mode, pod.faders[1]) * key_gain);
         for (block, gain) in [(first, first_gain), (second, second_gain)] {
             if gain != 0.0 {
@@ -451,7 +450,7 @@ mod tests {
         let mode = lock(&shared).mode;
         let mut faders = [1.0, 0.0];
         for frame in 0..FRAMES {
-            advance(mode, &mut faders, [0.0, 1.0], 1.0 / 48000.0);
+            crate::law::advance(mode, &mut faders, [0.0, 1.0], 1.0 / 48000.0);
             // The samples go through the source rings as 32 bits.
             let expected = gain(mode, faders[0]) * f64::from(first_block[frame] as f32) + gain(mode, faders[1]) * f64::from(second_block[frame] as f32);
             assert_eq!(written[0][frame], expected as f32, "frame {frame}");

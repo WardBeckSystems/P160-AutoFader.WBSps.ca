@@ -13,7 +13,9 @@
 //!   V-FADE      A linear decibel V-fade: the outgoing input fades out, then the incoming fades in (the firmware's
 //!               xdb_table).
 //!   INPUT 1 / 2 Fades to that input.
-//!   FADE TIME   The transition, CUT (10 milliseconds) … 10 seconds.
+//!   FADE TIME   The transition, CUT (10 milliseconds) … 10 seconds. IN is the time of the input that rises, OUT the time
+//!               of the input that falls (0: the same as IN). After an INPUT key, each direction can wait first
+//!               (`delay_in_s`, `delay_out_s`); DUCK and a hand never wait (XTM #446, timing.rs).
 //!   DUCK        A half-way fade (user, 2026-12-04: "a Duck like a half way fade"). The other input comes fully up.
 //!               The input on air goes only half way down its law (LOG / V: −24 decibels, CROSS: −6 decibels). Push again to go
 //!               back.
@@ -27,15 +29,17 @@
 //!               The older one-fader cross fade (fader: 0 INPUT 1 … 1 INPUT 2) still works through the API
 //!               (Application Programming Interface).
 //!
-//! The requests (`?` an optional field, `time_s` the fade time in seconds; duck is true or false):
+//! The requests (`?` an optional field, `time_s` the fade time in seconds, `time_out_s` 0 or 0.01 … 10, the delays
+//! 0 … 10 seconds; duck is true or false):
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?, time_out_s?, delay_in_s?, delay_out_s?}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
-//! Files: this file holds the POD16 state and the ids. law.rs has the fade laws. worker.rs is the audio thread, and
+//! Files: this file holds the POD16 state and the ids. law.rs has the fade laws, timing.rs the times of each
+//! direction. worker.rs is the audio thread, and
 //! clerk.rs its work with files, on another thread.
 //! api.rs answers /api/pods. store.rs keeps pods.json. plugin.rs plugs it all into the Tap.
 //!
@@ -61,10 +65,12 @@ mod clerk;
 mod law;
 mod plugin;
 mod store;
+mod timing;
 mod worker;
 pub use api::{devices, post, status};
 pub use law::{advance, advance_apart, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
 pub use plugin::plug;
+pub use timing::LONGEST_DELAY;
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -109,8 +115,12 @@ struct Pod {
     /// The two faders of the side module while a hand has them: INPUT 1, then INPUT 2, each 0 (off) … 1 (unity).
     /// Why: user, 2026-12-13: "these need two faders... one then the other".
     hands: Option<[f64; 2]>,
-    /// The fade time, seconds.
+    /// The fade time, seconds: the time IN, of the input that rises.
     time_seconds: f64,
+    /// The time OUT and the delays (timing.rs).
+    timing: timing::Timing,
+    /// The take that an INPUT key started, while its delays or its fade run.
+    take: Option<timing::Take>,
     /// The fader of each input, 0 … 1.
     faders: [f64; 2],
     channels: usize,
@@ -147,6 +157,8 @@ impl Pod {
             fader: None,
             hands: None,
             time_seconds: 1.0,
+            timing: timing::Timing::default(),
+            take: None,
             faders: [1.0, 0.0],
             channels: 0,
             rate: 0,
@@ -171,6 +183,7 @@ impl Pod {
             "id": id, "in1": self.inputs[0], "in2": self.inputs[1], "in1_label": self.labels[0], "in2_label": self.labels[1],
             "mode": self.mode.name(), "manual": self.manual, "select": self.select, "duck": self.duck,
             "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": decibels(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_seconds,
+            "time_out_s": self.timing.time_out_seconds, "delay_in_s": self.timing.delay_in_seconds, "delay_out_s": self.timing.delay_out_seconds,
             "faders": self.faders.map(|fader| (fader * 1000.0).round() / 1000.0), "fading": (0..2).any(|fader| (self.faders[fader] - self.target()[fader]).abs() > 1e-6),
             "gain_db": gain_decibels,
             "channels": self.channels, "rate": self.rate,

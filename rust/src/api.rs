@@ -78,58 +78,8 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
     let shared = pod(&id)?;
     {
         let mut pod = lock(&shared);
-        if let Some(mode) = request.get("mode") {
-            pod.mode = Mode::parse(mode.as_str().unwrap_or_default()).ok_or("mode must be log, cross or v")?;
-        }
-        if let Some(manual) = request.get("manual") {
-            pod.manual = wbs_values::is_switched_on(manual);
-        }
-        if let Some(time) = request.get("time_s") {
-            pod.time_seconds = time.as_f64().ok_or("time_s must be a number")?.clamp(SHORTEST_TIME, LONGEST_TIME);
-        }
-        if let Some(select) = request.get("select") {
-            let select = select.as_u64().filter(|select| *select == 1 || *select == 2).ok_or("select must be 1 or 2")? as u8;
-            if !pod.manual {
-                return Err(format!("{id}: MANUAL is off, the INPUT keys are locked out"));
-            }
-            pod.select = select;
-            pod.duck = false;
-            pod.fader = None;
-            pod.hands = None;
-        }
-        if let Some(duck) = request.get("duck") {
-            if !pod.manual {
-                return Err(format!("{id}: MANUAL is off, DUCK is locked out"));
-            }
-            pod.duck = wbs_values::is_switched_on(duck);
-            pod.fader = None;
-            pod.hands = None;
-        }
-        if let Some(fader) = request.get("fader") {
-            pod.fader = if fader.is_null() { None } else { Some(fader.as_f64().ok_or("fader must be 0 … 1 or null")?.clamp(0.0, 1.0)) };
-            // The INPUT key that is on is the side nearer to the fader.
-            if let Some(side) = pod.fader {
-                pod.select = if side > 0.5 { 2 } else { 1 };
-                pod.duck = false;
-            }
-            pod.hands = None;
-        }
-        // The two faders of the side module: INPUT 1, then INPUT 2. A hand on one takes both, from where they are.
-        for (index, key) in ["fader1", "fader2"].into_iter().enumerate() {
-            let Some(value) = request.get(key) else { continue };
-            if value.is_null() {
-                pod.hands = None;
-                continue;
-            }
-            let position = value.as_f64().ok_or(format!("{key} must be 0 … {:.3} or null (1 = unity)", crate::law::FADER_TOP))?.clamp(0.0, crate::law::FADER_TOP);
-            let mut hands = pod.hands.unwrap_or(pod.faders);
-            hands[index] = position;
-            pod.hands = Some(hands);
-            pod.fader = None;
-            pod.duck = false;
-            // The INPUT key that is on is the input that is higher.
-            pod.select = if hands[1] > hands[0] { 2 } else { 1 };
-        }
+        set_keys(&mut pod, &id, request)?;
+        set_hands(&mut pod, request)?;
     }
     let mut restart = false;
     if let Some(value) = request.get("duck_in") {
@@ -167,6 +117,76 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
     Ok(json_of(&id, &shared))
 }
 
+/// Sets the mode, MANUAL, the times and the keys that the request names. With MANUAL off, the INPUT keys and DUCK are
+/// refused.
+///
+/// Why: apart from `post`, so that a test can push a key without a worker and without pods.json.
+fn set_keys(pod: &mut Pod, id: &str, request: &Map<String, Value>) -> Result<(), String> {
+    if let Some(mode) = request.get("mode") {
+        pod.mode = Mode::parse(mode.as_str().unwrap_or_default()).ok_or("mode must be log, cross or v")?;
+    }
+    if let Some(manual) = request.get("manual") {
+        pod.manual = wbs_values::is_switched_on(manual);
+    }
+    if let Some(time) = request.get("time_s") {
+        pod.time_seconds = time.as_f64().ok_or("time_s must be a number")?.clamp(SHORTEST_TIME, LONGEST_TIME);
+    }
+    pod.timing.read(request)?;
+    if let Some(select) = request.get("select") {
+        let select = select.as_u64().filter(|select| *select == 1 || *select == 2).ok_or("select must be 1 or 2")? as u8;
+        if !pod.manual {
+            return Err(format!("{id}: MANUAL is off, the INPUT keys are locked out"));
+        }
+        pod.press_input(select);
+    }
+    if let Some(duck) = request.get("duck") {
+        if !pod.manual {
+            return Err(format!("{id}: MANUAL is off, DUCK is locked out"));
+        }
+        pod.duck = wbs_values::is_switched_on(duck);
+        pod.end_take();
+        pod.fader = None;
+        pod.hands = None;
+    }
+    Ok(())
+}
+
+/// Sets the faders that a hand has: the side fader (`fader`) or the two faders of the side module (`fader1`,
+/// `fader2`). A hand ends the take: its delays are over.
+///
+/// Why: a hand wins at any moment.
+fn set_hands(pod: &mut Pod, request: &Map<String, Value>) -> Result<(), String> {
+    if ["fader", "fader1", "fader2"].iter().any(|key| request.contains_key(*key)) {
+        pod.end_take();
+    }
+    if let Some(fader) = request.get("fader") {
+        pod.fader = if fader.is_null() { None } else { Some(fader.as_f64().ok_or("fader must be 0 … 1 or null")?.clamp(0.0, 1.0)) };
+        // The INPUT key that is on is the side nearer to the fader.
+        if let Some(side) = pod.fader {
+            pod.select = if side > 0.5 { 2 } else { 1 };
+            pod.duck = false;
+        }
+        pod.hands = None;
+    }
+    // The two faders of the side module: INPUT 1, then INPUT 2. A hand on one takes both, from where they are.
+    for (index, key) in ["fader1", "fader2"].into_iter().enumerate() {
+        let Some(value) = request.get(key) else { continue };
+        if value.is_null() {
+            pod.hands = None;
+            continue;
+        }
+        let position = value.as_f64().ok_or(format!("{key} must be 0 … {:.3} or null (1 = unity)", crate::law::FADER_TOP))?.clamp(0.0, crate::law::FADER_TOP);
+        let mut hands = pod.hands.unwrap_or(pod.faders);
+        hands[index] = position;
+        pod.hands = Some(hands);
+        pod.fader = None;
+        pod.duck = false;
+        // The INPUT key that is on is the input that is higher.
+        pod.select = if hands[1] > hands[0] { 2 } else { 1 };
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,5 +199,35 @@ mod tests {
         assert_eq!(devices[2].kind, "pod16");
         assert_eq!(devices[2].writes, ["wbs-pod-pod16-3"]);
         assert_eq!(devices[4].label, "AutoFader 5");
+    }
+
+    /// Reads a request from its text.
+    fn request(text: &str) -> Map<String, Value> {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn a_request_sets_the_times_in_any_order() {
+        let mut pod = Pod::new();
+        set_keys(&mut pod, "POD16", &request(r#"{"delay_in_s": 0.5}"#)).unwrap();
+        set_keys(&mut pod, "POD16", &request(r#"{"time_out_s": 3, "time_s": 1}"#)).unwrap();
+        let answer = pod.json("POD16");
+        assert_eq!((answer["time_s"].as_f64(), answer["time_out_s"].as_f64(), answer["delay_in_s"].as_f64(), answer["delay_out_s"].as_f64()), (Some(1.0), Some(3.0), Some(0.5), Some(0.0)));
+        assert!(set_keys(&mut pod, "POD16", &request(r#"{"time_out_s": "long"}"#)).is_err());
+    }
+
+    #[test]
+    fn duck_and_a_hand_end_the_take_of_a_key() {
+        let mut pod = Pod::new();
+        set_keys(&mut pod, "POD16", &request(r#"{"delay_in_s": 5, "select": 2}"#)).unwrap();
+        assert!(pod.take.is_some());
+        set_keys(&mut pod, "POD16", &request(r#"{"duck": true}"#)).unwrap();
+        assert!(pod.take.is_none(), "DUCK has no delay");
+        set_keys(&mut pod, "POD16", &request(r#"{"select": 1}"#)).unwrap();
+        assert!(pod.take.is_some());
+        set_hands(&mut pod, &request(r#"{"fader2": 0.5}"#)).unwrap();
+        assert!(pod.take.is_none() && pod.hands == Some([1.0, 0.5]), "a hand has no delay");
+        pod.manual = false;
+        assert!(set_keys(&mut pod, "POD16", &request(r#"{"select": 2}"#)).is_err(), "MANUAL off: the INPUT keys are locked out");
     }
 }

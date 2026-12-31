@@ -5,7 +5,8 @@
 
 use crate::law::{Mode, LONGEST_TIME, SHORTEST_TIME};
 use crate::worker::run;
-use crate::{all_pods, pod};
+use crate::timing::Timing;
+use crate::{all_pods, pod, Pod};
 use wbs_rackio::lock;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -27,7 +28,8 @@ pub(crate) fn save() {
         .into_iter()
         .map(|(id, shared)| {
             let pod = lock(&shared).clone();
-            (id, json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds}))
+            (id, json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds,
+                "time_out_s": pod.timing.time_out_seconds, "delay_in_s": pod.timing.delay_in_seconds, "delay_out_s": pod.timing.delay_out_seconds}))
         })
         .collect();
     let path = file();
@@ -47,18 +49,54 @@ pub(crate) fn restore() {
     let Ok(Value::Object(saved)) = serde_json::from_str::<Value>(&text) else { return };
     for (id, value) in saved {
         let Ok(shared) = pod(&id) else { continue };
-        {
-            let mut pod = lock(&shared);
-            let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default().to_string();
-            pod.inputs = [text("in1"), text("in2")];
-            pod.key = text("duck_in");
-            pod.mode = Mode::parse(&text("mode")).unwrap_or(Mode::Log);
-            pod.manual = value.get("manual").and_then(Value::as_bool).unwrap_or(true);
-            pod.select = if value.get("select").and_then(Value::as_u64) == Some(2) { 2 } else { 1 };
-            pod.time_seconds = value.get("time_s").and_then(Value::as_f64).unwrap_or(1.0).clamp(SHORTEST_TIME, LONGEST_TIME);
-            pod.duck = value.get("duck").and_then(Value::as_bool).unwrap_or(false);
-            pod.faders = pod.target();
-        }
+        set_saved(&mut lock(&shared), &value);
         run(&id, &shared);
+    }
+}
+
+/// Sets a POD16 as `value` of pods.json has it, with its faders already at their targets. A field that the file does
+/// not have gets the value of a new POD16; a time of timing.rs that it does not have is 0.
+///
+/// Why: a pods.json of an older Tap must give the fade that it gave there.
+fn set_saved(pod: &mut Pod, value: &Value) {
+    let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default().to_string();
+    pod.inputs = [text("in1"), text("in2")];
+    pod.key = text("duck_in");
+    pod.mode = Mode::parse(&text("mode")).unwrap_or(Mode::Log);
+    pod.manual = value.get("manual").and_then(Value::as_bool).unwrap_or(true);
+    pod.select = if value.get("select").and_then(Value::as_u64) == Some(2) { 2 } else { 1 };
+    pod.time_seconds = value.get("time_s").and_then(Value::as_f64).unwrap_or(1.0).clamp(SHORTEST_TIME, LONGEST_TIME);
+    pod.timing = Timing::saved(value);
+    pod.duck = value.get("duck").and_then(Value::as_bool).unwrap_or(false);
+    pod.faders = pod.target();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::law::advance;
+
+    /// A POD16 of a pods.json of before the times of timing.rs fades as it did: one time for both directions, no delay.
+    #[test]
+    fn an_old_file_gives_the_fade_of_before() {
+        let mut pod = Pod::new();
+        set_saved(&mut pod, &json!({"in1": "first", "in2": "", "duck_in": "", "mode": "v", "manual": true, "select": 2, "duck": false, "time_s": 0.05}));
+        assert_eq!((pod.timing, pod.faders, pod.inputs[0].as_str()), (Timing::default(), [0.0, 1.0], "first"));
+        let mut before = pod.faders;
+        pod.press_input(1);
+        for _sample in 0..60 {
+            pod.move_faders(1000.0);
+            advance(Mode::V, &mut before, [1.0, 0.0], 1.0 / (0.05 * 1000.0));
+            assert_eq!(pod.faders, before);
+        }
+        assert_eq!(pod.faders, [1.0, 0.0]);
+    }
+
+    /// A file with the times gives them back, each inside its range.
+    #[test]
+    fn a_file_with_the_times_gives_them_back() {
+        let mut pod = Pod::new();
+        set_saved(&mut pod, &json!({"time_s": 2, "time_out_s": 3.5, "delay_in_s": 0.5, "delay_out_s": 99}));
+        assert_eq!(pod.timing, Timing { time_out_seconds: 3.5, delay_in_seconds: 0.5, delay_out_seconds: 10.0 });
     }
 }
