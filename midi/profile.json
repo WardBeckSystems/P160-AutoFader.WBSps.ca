@@ -31,20 +31,75 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State",
+        "X-State",
+        "X-ParameterList",
+        "X-Blocks",
         "X-Blocks"
       ],
       "parameters": [
         {
+          "path": "inputs/pods/podN-read-N/source",
+          "group": "input",
+          "kind": "text"
+        },
+        {
+          "path": "inputs/pods/podN-read-N/state",
+          "group": "input",
+          "kind": "enum",
+          "options": [
+            "null",
+            "connected",
+            "silent",
+            "active"
+          ]
+        },
+        {
+          "path": "inputs/pods/podN-read-N/level_db",
+          "group": "input",
+          "kind": "number",
+          "min": -120.0,
+          "max": 24.0,
+          "step": 1.0,
+          "unit": "dB"
+        },
+        {
+          "path": "inputs/pods/podN_N-read-N/source",
+          "group": "input",
+          "kind": "text"
+        },
+        {
+          "path": "inputs/pods/podN_N-read-N/state",
+          "group": "input",
+          "kind": "enum",
+          "options": [
+            "null",
+            "connected",
+            "silent",
+            "active"
+          ]
+        },
+        {
+          "path": "inputs/pods/podN_N-read-N/level_db",
+          "group": "input",
+          "kind": "number",
+          "min": -120.0,
+          "max": 24.0,
+          "step": 1.0,
+          "unit": "dB"
+        },
+        {
           "path": "pods/N/duck",
+          "group": "parameter",
           "kind": "bool"
         },
         {
           "path": "pods/N/duck_in",
+          "group": "parameter",
           "kind": "text"
         },
         {
           "path": "pods/N/fader",
+          "group": "parameter",
           "kind": "number",
           "min": 0.0,
           "max": 1.0,
@@ -53,6 +108,7 @@
         },
         {
           "path": "pods/N/fader1",
+          "group": "parameter",
           "kind": "number",
           "min": 0.0,
           "max": 1.311850311850312,
@@ -61,6 +117,7 @@
         },
         {
           "path": "pods/N/fader2",
+          "group": "parameter",
           "kind": "number",
           "min": 0.0,
           "max": 1.311850311850312,
@@ -69,14 +126,17 @@
         },
         {
           "path": "pods/N/in1",
+          "group": "parameter",
           "kind": "text"
         },
         {
           "path": "pods/N/in2",
+          "group": "parameter",
           "kind": "text"
         },
         {
           "path": "pods/N/input",
+          "group": "parameter",
           "kind": "number",
           "min": 1.0,
           "max": 2.0,
@@ -85,14 +145,17 @@
         },
         {
           "path": "pods/N/input/N",
+          "group": "parameter",
           "kind": "action"
         },
         {
           "path": "pods/N/manual",
+          "group": "parameter",
           "kind": "bool"
         },
         {
           "path": "pods/N/mode",
+          "group": "parameter",
           "kind": "enum",
           "options": [
             "log",
@@ -102,6 +165,7 @@
         },
         {
           "path": "pods/N/time",
+          "group": "parameter",
           "kind": "number",
           "min": 0.01,
           "max": 10.0,
