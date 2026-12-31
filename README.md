@@ -319,11 +319,11 @@ Crate [`wbs-pods`](https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca/tr
 ## Build with it
 
 <!-- made:build -->
-The crate `wbs-pods` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/P160.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+In `Cargo.toml`:
 
 ```toml
 [dependencies]
-wbs-pods = { path = "../../P160.WBSps.ca/rust" }
+wbs-pods = { git = "https://github.com/WardBeckSystems/P160-AutoFader.WBSps.ca" }
 ```
 
 The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
@@ -346,9 +346,8 @@ fn main() {
 Build and test:
 
 ```sh
-git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
-cargo test -p wbs-pods
-cargo run -p wbs-pods --example use_it
+cargo test --manifest-path rust/Cargo.toml
+cargo run --manifest-path rust/Cargo.toml --example use_it
 
 # the face, in the XTM
 git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
