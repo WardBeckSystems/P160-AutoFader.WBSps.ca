@@ -21,18 +21,21 @@ use wbs_rackio::{lock, peaks_at_rate, Reader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS, R
 /// Why: each POD16 transmits (user, 2026-12-04: "each of these P160 modules shall generate an out"). With no inputs,
 /// its flow is two channels of silence at 48 kilohertz, so that the router and the receivers can patch it.
 pub(crate) fn run(id: &str, pod: &Shared) {
-    let old = {
-        let mut guard = lock(pod);
-        guard.error.clear();
-        guard.stop.take()
-    };
-    if let Some(stop) = old {
-        stop.store(true, Ordering::Release);
-    }
-    let stop = Arc::new(AtomicBool::new(false));
-    lock(pod).stop = Some(stop.clone());
+    let stop = take_over(pod);
     let (id, pod) = (id.to_string(), pod.clone());
     std::thread::Builder::new().name(format!("pod-{id}")).spawn(move || worker(&id, &pod, &stop)).ok();
+}
+
+/// Stops the worker of a POD16 and gives the stop flag of its next one. Why: in one step, so that two requests at the
+/// same moment do not lose a flag: the worker of a lost flag would never stop.
+fn take_over(pod: &Shared) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut guard = lock(pod);
+    guard.error.clear();
+    if let Some(old) = guard.stop.replace(stop.clone()) {
+        old.store(true, Ordering::Release);
+    }
+    stop
 }
 
 /// Closes the output flow and clears the meters. Why: `open_output` makes a new flow when the width or the rate
@@ -397,6 +400,17 @@ fn open_output(id: &str, pod: &Shared, inputs: &[Input]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two requests at the same moment stop each worker but the last.
+    #[test]
+    fn requests_at_the_same_moment_leave_one_worker() {
+        let pod: Shared = Arc::new(std::sync::Mutex::new(crate::Pod::new()));
+        let flags: Vec<Arc<AtomicBool>> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8).map(|_| scope.spawn(|| (0..500).map(|_| take_over(&pod)).collect::<Vec<_>>())).collect();
+            threads.into_iter().flat_map(|thread| thread.join().unwrap()).collect()
+        });
+        assert_eq!(flags.iter().filter(|flag| !flag.load(Ordering::Acquire)).count(), 1);
+    }
 
     /// The first input is fed by the output of the mixer itself: the output runs on, in real time, with and
     /// without another input (Ward-Beck-Audio-Tap#52).
