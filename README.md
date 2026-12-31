@@ -195,22 +195,7 @@ Hold the model number POD16 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#p160](https://xtm.wbsps.ca/#p160). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**POD16 AutoFader**
-
-1. PICK two sources at the top screens.
-2. PUSH MANUAL until its lamp lights.
-3. PUSH LOG, CROSS or V for the TRANSITION.
-4. TURN FADE TIME to set the length.
-5. PUSH the red key at the bottom right.
-6. WATCH its lamp light: input 2 plays.
-
-**POD16 AutoFader Faders**
-
-1. PICK two sources on the POD16 beside it.
-2. SET fader 1 down. Input 1 fades out.
-3. SET fader 2 up. Input 2 fades in.
-4. PUSH the bottom screw to open the meters.
-5. WATCH the bars of input 2 and output.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 ## Controls
