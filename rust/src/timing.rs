@@ -1,6 +1,6 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The times of a POD16 beside its FADE TIME: a time of its own for the input that falls, and a delay before each
-//! direction of a take (XTM (Ward-Beck XTM console) #446).
+//! The times of a POD16 beside its FADE TIME: a time of its own for the input that falls, a delay before each
+//! direction of a take, and the forced release that goes back to the other input (XTM (Ward-Beck XTM console) #446).
 //!
 //! Why a separate file: what moves the faders, and when, is one job with no audio in it, so the tests run it one sample
 //! at a time. Used by: lib.rs (the state and the answer), worker.rs (each sample), api.rs (the keys), store.rs (pods.json).
@@ -15,8 +15,11 @@ use serde_json::{Map, Value};
 /// The longest delay before a direction of a take starts, seconds.
 pub const LONGEST_DELAY: f64 = 10.0;
 
+/// The longest forced release, seconds (one hour).
+pub const LONGEST_RELEASE: f64 = 3600.0;
+
 /// The names of the times on the wire and in pods.json, each in seconds.
-pub(crate) const FIELDS: [&str; 3] = ["time_out_s", "delay_in_s", "delay_out_s"];
+pub(crate) const FIELDS: [&str; 4] = ["time_out_s", "delay_in_s", "delay_out_s", "release_s"];
 
 /// The saved times of one POD16 beside its FADE TIME, seconds.
 ///
@@ -29,6 +32,8 @@ pub(crate) struct Timing {
     pub(crate) delay_in_seconds: f64,
     /// The wait after an INPUT key before the old input falls.
     pub(crate) delay_out_seconds: f64,
+    /// The forced release: a take goes back to the other input this long after the new input is fully up. 0: never.
+    pub(crate) release_seconds: f64,
 }
 
 impl Timing {
@@ -39,6 +44,7 @@ impl Timing {
             "time_out_s" => self.time_out_seconds = if seconds < SHORTEST_TIME { 0.0 } else { seconds.min(LONGEST_TIME) },
             "delay_in_s" => self.delay_in_seconds = seconds.clamp(0.0, LONGEST_DELAY),
             "delay_out_s" => self.delay_out_seconds = seconds.clamp(0.0, LONGEST_DELAY),
+            "release_s" => self.release_seconds = seconds.clamp(0.0, LONGEST_RELEASE),
             _ => {}
         }
     }
@@ -70,30 +76,33 @@ impl Timing {
     }
 }
 
-/// One take: what an INPUT key started. The delays count from its press.
+/// One take: what an INPUT key started. The delays count from its press, and the forced release from the sample at
+/// which the faders came to their targets.
 ///
-/// Why: DUCK and a hand have no delay, so only a take keeps the count.
+/// Why: DUCK and a hand have no delay and no release, so only a take keeps the counts.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Take {
     /// The samples since the press.
     frames: f64,
-}
-
-impl Take {
-    /// Makes the take of an INPUT key that was pressed now.
-    fn new() -> Take {
-        Take { frames: 0.0 }
-    }
+    /// The samples that the new input was fully up, while a forced release waits. None: this take does not go back.
+    stayed: Option<f64>,
 }
 
 impl Pod {
     /// Takes an INPUT key: fades to input `select` (1 or 2) and takes the faders back from DUCK and from a hand. The
-    /// other key starts a new take from where the faders are. The same key again leaves a running take as it is.
+    /// other key starts a new take from where the faders are. The same key again leaves the delays and the fade of a
+    /// running take as they are.
+    ///
+    /// The forced release: a take goes back when the release time is set at the press. A key while a release waits
+    /// ends the wait: the same key stays on its input, the other key goes back by hand, and neither starts a new release.
     ///
     /// Why: the delays count from the press that changed the input, and a second push must not start them again.
     pub(crate) fn press_input(&mut self, select: u8) {
+        let waited = self.release_waits();
         if select != self.select {
-            self.take = Some(Take::new());
+            self.take = Some(Take { frames: 0.0, stayed: (self.timing.release_seconds > 0.0 && !waited).then_some(0.0) });
+        } else if let Some(take) = &mut self.take {
+            take.stayed = None;
         }
         self.select = select;
         self.duck = false;
@@ -101,9 +110,27 @@ impl Pod {
         self.hands = None;
     }
 
-    /// Ends the take: its delays are over. Why: DUCK and a hand win at any moment, with no delay.
+    /// Ends the take: its delays and its forced release are over. Why: DUCK and a hand win at any moment, with no delay.
     pub(crate) fn end_take(&mut self) {
         self.take = None;
+    }
+
+    /// Tells if a forced release waits: the take goes back to the other input when its time is over.
+    pub(crate) fn release_waits(&self) -> bool {
+        self.timing.release_seconds > 0.0 && self.take.is_some_and(|take| take.stayed.is_some())
+    }
+
+    /// Gives the seconds until the forced release goes back (to a tenth), or None when none waits. The count starts
+    /// when the new input is fully up. Why: the answer of the API says it, and the face shows it.
+    pub(crate) fn release_left_seconds(&self) -> Option<f64> {
+        let stayed = self.take.and_then(|take| take.stayed).filter(|_| self.timing.release_seconds > 0.0)?;
+        Some(((self.timing.release_seconds - stayed / f64::from(self.rate.max(1))).max(0.0) * 10.0).round() / 10.0)
+    }
+
+    /// Gives the input for pods.json: the selected one, or the input that a waiting release goes back to. Why: a restart
+    /// of the Tap then ends the stay.
+    pub(crate) fn saved_select(&self) -> u8 {
+        if self.release_waits() { 3 - self.select } else { self.select }
     }
 
     /// Gives the step of one sample for the fader that rises and for the one that falls, at `rate` samples a second. A
@@ -127,11 +154,26 @@ impl Pod {
         let target = self.target();
         let (rising_step, falling_step) = self.steps(rate);
         advance_apart(self.mode, &mut self.faders, target, rising_step, falling_step);
-        if let Some(take) = &mut self.take {
-            take.frames += 1.0;
-            if self.faders == target {
-                self.take = None;
+        self.count_take(self.faders == target, rate);
+    }
+
+    /// Counts one sample of the take. At its targets, a take with no release is over; one with a release counts its
+    /// stay, and goes back to the other input when the release time is over: once, with the delays and the times of
+    /// a take, and with no release of its own.
+    fn count_take(&mut self, arrived: bool, rate: f64) {
+        let release_frames = self.timing.release_seconds * rate;
+        let Some(take) = &mut self.take else { return };
+        take.frames += 1.0;
+        if !arrived {
+            return;
+        }
+        match take.stayed.filter(|_| release_frames > 0.0) {
+            None => self.take = None,
+            Some(stayed) if stayed + 1.0 >= release_frames => {
+                self.select = 3 - self.select;
+                self.take = Some(Take { frames: 0.0, stayed: None });
             }
+            Some(stayed) => take.stayed = Some(stayed + 1.0),
         }
     }
 }
@@ -266,10 +308,80 @@ mod tests {
         let mut timing = Timing::default();
         let request = |text: &str| serde_json::from_str::<Map<String, Value>>(text).unwrap();
         timing.read(&request(r#"{"time_out_s": 99, "delay_in_s": -1, "delay_out_s": 99}"#)).unwrap();
-        assert_eq!(timing, Timing { time_out_seconds: LONGEST_TIME, delay_in_seconds: 0.0, delay_out_seconds: LONGEST_DELAY });
+        assert_eq!(timing, Timing { time_out_seconds: LONGEST_TIME, delay_in_seconds: 0.0, delay_out_seconds: LONGEST_DELAY, release_seconds: 0.0 });
+        timing.read(&request(r#"{"release_s": 99999}"#)).unwrap();
+        assert_eq!(timing.release_seconds, LONGEST_RELEASE);
         timing.read(&request(r#"{"time_out_s": 0.001}"#)).unwrap();
         assert_eq!(timing.time_out_seconds, 0.0, "below the shortest fade: the same as the time IN");
         assert!(timing.read(&request(r#"{"delay_in_s": "soon"}"#)).is_err());
         assert_eq!(timing.falling_seconds(0.3), 0.3);
+    }
+
+    #[test]
+    fn the_release_goes_back_once() {
+        let mut pod = pod_with(Mode::Cross, &[("release_s", 0.5), ("delay_in_s", 0.05), ("time_out_s", 0.2)]);
+        pod.rate = RATE as u32;
+        assert_eq!(pod.release_left_seconds(), None);
+        pod.press_input(2);
+        assert_eq!((pod.release_left_seconds(), pod.saved_select()), (Some(0.5), 1), "the count waits for the fade; pods.json has the way back");
+        // The fall takes 200 samples; the rise waits 50 and takes 100. The stay counts from sample 200.
+        run(&mut pod, 450);
+        assert_eq!((pod.select, pod.faders, pod.release_left_seconds()), (2, targets(2, false), Some(0.2)));
+        let [rising, falling] = run(&mut pod, 600);
+        // Back at sample 700 of the take (250 of this run), with the delay and the times of a take.
+        assert!(near(falling.0, 251) && near(falling.1, 450) && near(rising.0, 301) && near(rising.1, 400), "back: fall {falling:?}, rise {rising:?}");
+        assert_eq!((pod.select, pod.faders, pod.take, pod.release_left_seconds(), pod.saved_select()), (1, targets(1, false), None, None, 1));
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.faders), (1, targets(1, false)), "no second release");
+    }
+
+    #[test]
+    fn a_key_duck_and_a_hand_end_the_release() {
+        let waiting = || {
+            let mut pod = pod_with(Mode::Cross, &[("release_s", 0.5)]);
+            pod.press_input(2);
+            run(&mut pod, 300);
+            assert!(pod.release_waits());
+            pod
+        };
+        // The same key: it stays on INPUT 2.
+        let mut pod = waiting();
+        pod.press_input(2);
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.faders, pod.take), (2, targets(2, false), None));
+        // The other key: back by hand, and no release from INPUT 1.
+        let mut pod = waiting();
+        pod.press_input(1);
+        assert!(!pod.release_waits());
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.faders), (1, targets(1, false)));
+        // DUCK and a hand end the take (api.rs).
+        let mut pod = waiting();
+        pod.end_take();
+        pod.duck = true;
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.faders), (2, targets(2, true)));
+        // MANUAL off does not end it.
+        let mut pod = waiting();
+        pod.manual = false;
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.faders), (1, targets(1, false)));
+        // A release time of 0, set while it waits: never.
+        let mut pod = waiting();
+        pod.timing.put("release_s", 0.0);
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.take), (2, None));
+    }
+
+    #[test]
+    fn a_take_with_no_release_time_does_not_go_back() {
+        let mut pod = pod_with(Mode::Log, &[]);
+        pod.press_input(2);
+        pod.timing.put("release_s", 0.2); // set after the press: the next take has it
+        run(&mut pod, 2000);
+        assert_eq!((pod.select, pod.take), (2, None));
+        pod.press_input(1);
+        run(&mut pod, 2000);
+        assert_eq!(pod.select, 2, "the take to INPUT 1 went back");
     }
 }

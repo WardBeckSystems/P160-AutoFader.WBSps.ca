@@ -16,6 +16,8 @@
 //!   FADE TIME   The transition, CUT (10 milliseconds) … 10 seconds. IN is the time of the input that rises, OUT the time
 //!               of the input that falls (0: the same as IN). After an INPUT key, each direction can wait first
 //!               (`delay_in_s`, `delay_out_s`); DUCK and a hand never wait (XTM #446, timing.rs).
+//!   RELEASE     The forced release (`release_s`, 0: never): a take goes back to the other input this long after the
+//!               new input is fully up. It runs once. An INPUT key, DUCK or a hand ends the wait.
 //!   DUCK        A half-way fade (user, 2026-12-04: "a Duck like a half way fade"). The other input comes fully up.
 //!               The input on air goes only half way down its law (LOG / V: −24 decibels, CROSS: −6 decibels). Push again to go
 //!               back.
@@ -30,11 +32,11 @@
 //!               (Application Programming Interface).
 //!
 //! The requests (`?` an optional field, `time_s` the fade time in seconds, `time_out_s` 0 or 0.01 … 10, the delays
-//! 0 … 10 seconds; duck is true or false):
+//! 0 … 10 seconds, `release_s` 0 … 3600 seconds; duck is true or false):
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?, time_out_s?, delay_in_s?, delay_out_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?, time_out_s?, delay_in_s?, delay_out_s?, release_s?}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
@@ -70,7 +72,7 @@ mod worker;
 pub use api::{devices, post, status};
 pub use law::{advance, advance_apart, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
 pub use plugin::plug;
-pub use timing::LONGEST_DELAY;
+pub use timing::{LONGEST_DELAY, LONGEST_RELEASE};
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -119,7 +121,7 @@ struct Pod {
     time_seconds: f64,
     /// The time OUT and the delays (timing.rs).
     timing: timing::Timing,
-    /// The take that an INPUT key started, while its delays or its fade run.
+    /// The take that an INPUT key started, while its delays or its fade run or its forced release waits.
     take: Option<timing::Take>,
     /// The fader of each input, 0 … 1.
     faders: [f64; 2],
@@ -184,6 +186,7 @@ impl Pod {
             "mode": self.mode.name(), "manual": self.manual, "select": self.select, "duck": self.duck,
             "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": decibels(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_seconds,
             "time_out_s": self.timing.time_out_seconds, "delay_in_s": self.timing.delay_in_seconds, "delay_out_s": self.timing.delay_out_seconds,
+            "release_s": self.timing.release_seconds, "release_left_s": self.release_left_seconds(),
             "faders": self.faders.map(|fader| (fader * 1000.0).round() / 1000.0), "fading": (0..2).any(|fader| (self.faders[fader] - self.target()[fader]).abs() > 1e-6),
             "gain_db": gain_decibels,
             "channels": self.channels, "rate": self.rate,

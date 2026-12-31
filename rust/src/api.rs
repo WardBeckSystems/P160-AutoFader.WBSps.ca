@@ -227,6 +227,11 @@ mod tests {
         assert!(pod.take.is_some());
         set_hands(&mut pod, &request(r#"{"fader2": 0.5}"#)).unwrap();
         assert!(pod.take.is_none() && pod.hands == Some([1.0, 0.5]), "a hand has no delay");
+        // The forced release: the answer counts it, and a hand ends it.
+        set_keys(&mut pod, "POD16", &request(r#"{"release_s": 12, "select": 2}"#)).unwrap();
+        assert_eq!((pod.json("POD16")["release_s"].as_f64(), pod.json("POD16")["release_left_s"].as_f64()), (Some(12.0), Some(12.0)));
+        set_hands(&mut pod, &request(r#"{"fader": 0.9}"#)).unwrap();
+        assert!(pod.json("POD16")["release_left_s"].is_null());
         pod.manual = false;
         assert!(set_keys(&mut pod, "POD16", &request(r#"{"select": 2}"#)).is_err(), "MANUAL off: the INPUT keys are locked out");
     }

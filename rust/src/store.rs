@@ -17,7 +17,8 @@ fn file() -> PathBuf {
     wbs_log::log_path().with_file_name("pods.json")
 }
 
-/// Writes the inputs and keys of each POD16 to pods.json. A failure goes to the log.
+/// Writes the inputs and keys of each POD16 to pods.json. A failure goes to the log. While a forced release waits, the
+/// input is the one that it goes back to.
 ///
 /// Why: the POD16s must come back as they were after a restart of the Tap.
 pub(crate) fn save() {
@@ -28,8 +29,8 @@ pub(crate) fn save() {
         .into_iter()
         .map(|(id, shared)| {
             let pod = lock(&shared).clone();
-            (id, json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds,
-                "time_out_s": pod.timing.time_out_seconds, "delay_in_s": pod.timing.delay_in_seconds, "delay_out_s": pod.timing.delay_out_seconds}))
+            (id, json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.saved_select(), "duck": pod.duck, "time_s": pod.time_seconds,
+                "time_out_s": pod.timing.time_out_seconds, "delay_in_s": pod.timing.delay_in_seconds, "delay_out_s": pod.timing.delay_out_seconds, "release_s": pod.timing.release_seconds}))
         })
         .collect();
     let path = file();
@@ -96,7 +97,8 @@ mod tests {
     #[test]
     fn a_file_with_the_times_gives_them_back() {
         let mut pod = Pod::new();
-        set_saved(&mut pod, &json!({"time_s": 2, "time_out_s": 3.5, "delay_in_s": 0.5, "delay_out_s": 99}));
-        assert_eq!(pod.timing, Timing { time_out_seconds: 3.5, delay_in_seconds: 0.5, delay_out_seconds: 10.0 });
+        set_saved(&mut pod, &json!({"time_s": 2, "time_out_s": 3.5, "delay_in_s": 0.5, "delay_out_s": 99, "release_s": 30}));
+        assert_eq!(pod.timing, Timing { time_out_seconds: 3.5, delay_in_seconds: 0.5, delay_out_seconds: 10.0, release_seconds: 30.0 });
+        assert!(pod.take.is_none() && !pod.release_waits(), "a restart ends the stay: no release waits");
     }
 }
