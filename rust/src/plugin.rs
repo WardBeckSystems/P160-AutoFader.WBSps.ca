@@ -112,6 +112,8 @@ pub fn parameters() -> Vec<wbs_plugin::params::Parameter> {
         parameters.push(Parameter::number(MODULE, format!("{path}/delay_in"), format!("{label} · DELAY IN"), 0.0, crate::LONGEST_DELAY, "s", 0.01).read(ADDRESS, format!("{pointer}/delay_in_s")).write(ADDRESS, body("delay_in_s")));
         parameters.push(Parameter::number(MODULE, format!("{path}/delay_out"), format!("{label} · DELAY OUT"), 0.0, crate::LONGEST_DELAY, "s", 0.01).read(ADDRESS, format!("{pointer}/delay_out_s")).write(ADDRESS, body("delay_out_s")));
         parameters.push(Parameter::number(MODULE, format!("{path}/release"), format!("{label} · RELEASE (0: never)"), 0.0, crate::LONGEST_RELEASE, "s", 0.1).read(ADDRESS, format!("{pointer}/release_s")).write(ADDRESS, body("release_s")));
+        // REHEARSE is heard on the output, and is on only while it is held: no snapshot stores it (the Tap's scope.rs).
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/rehearse"), format!("{label} · REHEARSE")).read(ADDRESS, format!("{pointer}/rehearse")).write(ADDRESS, body("rehearse")).on_air().momentary());
         parameters.push(Parameter::number(MODULE, format!("{path}/fader"), format!("{label} · FADER"), 0.0, 1.0, "", 0.01).read(ADDRESS, format!("{pointer}/fader")).write(ADDRESS, body("fader")).on_air());
         parameters.push(Parameter::number(MODULE, format!("{path}/fader1"), format!("{label} · FADER 1"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/0")).write(ADDRESS, body("fader1")).on_air());
         parameters.push(Parameter::number(MODULE, format!("{path}/fader2"), format!("{label} · FADER 2"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/1")).write(ADDRESS, body("fader2")).on_air());

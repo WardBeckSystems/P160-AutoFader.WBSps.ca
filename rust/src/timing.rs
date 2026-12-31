@@ -1,6 +1,7 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The times of a POD16 beside its FADE TIME: a time of its own for the input that falls, a delay before each
-//! direction of a take, and the forced release that goes back to the other input (XTM (Ward-Beck XTM console) #446).
+//! direction of a take, the forced release that goes back to the other input, and REHEARSE, which tries the fade to the
+//! other input while its key is held (XTM (Ward-Beck XTM console) #446).
 //!
 //! Why a separate file: what moves the faders, and when, is one job with no audio in it, so the tests run it one sample
 //! at a time. Used by: lib.rs (the state and the answer), worker.rs (each sample), api.rs (the keys), store.rs (pods.json).
@@ -17,6 +18,12 @@ pub const LONGEST_DELAY: f64 = 10.0;
 
 /// The longest forced release, seconds (one hour).
 pub const LONGEST_RELEASE: f64 = 3600.0;
+
+/// The longest way back after REHEARSE is let go, seconds. Why: the output must be right again at once.
+pub const REHEARSAL_RETURN_SECONDS: f64 = 0.5;
+/// REHEARSE lets go by itself this long after its fade came to the other input, seconds. Why: a page that is lost
+/// while the key is held never says that it was let go.
+pub const REHEARSAL_LIMIT_SECONDS: f64 = 5.0;
 
 /// The names of the times on the wire and in pods.json, each in seconds.
 pub(crate) const FIELDS: [&str; 4] = ["time_out_s", "delay_in_s", "delay_out_s", "release_s"];
@@ -88,7 +95,44 @@ pub(crate) struct Take {
     stayed: Option<f64>,
 }
 
+/// One REHEARSE: the output fades to the other input while the key is held, then goes back. The INPUT key that is on,
+/// DUCK and the values of a hand stay as they are, and nothing of it is saved.
+///
+/// Why: a fade can be tried with its delays and its times, without a take.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Rehearsal {
+    /// The key is held. False: it was let go, and the faders go back.
+    held: bool,
+    /// The samples since the press: the delays count from it.
+    frames: f64,
+    /// The samples that the faders were at the other input.
+    arrived: f64,
+}
+
 impl Pod {
+    /// Tells if REHEARSE is held: the faders go to the other input, or are there.
+    pub(crate) fn rehearses(&self) -> bool {
+        self.rehearsal.is_some_and(|rehearsal| rehearsal.held)
+    }
+
+    /// Holds REHEARSE or lets it go. With MANUAL off, a press is refused, as the INPUT keys are. A press while it is
+    /// held changes nothing. Why: the key of the face and the parameter `rehearse` come here.
+    pub(crate) fn rehearse(&mut self, id: &str, held: bool) -> Result<(), String> {
+        if !held {
+            if let Some(rehearsal) = &mut self.rehearsal {
+                rehearsal.held = false;
+            }
+            return Ok(());
+        }
+        if !self.manual {
+            return Err(format!("{id}: MANUAL is off, REHEARSE is locked out"));
+        }
+        if !self.rehearses() {
+            self.rehearsal = Some(Rehearsal { held: true, frames: 0.0, arrived: 0.0 });
+        }
+        Ok(())
+    }
+
     /// Takes an INPUT key: fades to input `select` (1 or 2) and takes the faders back from DUCK and from a hand. The
     /// other key starts a new take from where the faders are. The same key again leaves the delays and the fade of a
     /// running take as they are.
@@ -104,15 +148,18 @@ impl Pod {
         } else if let Some(take) = &mut self.take {
             take.stayed = None;
         }
+        self.rehearsal = None;
         self.select = select;
         self.duck = false;
         self.fader = None;
         self.hands = None;
     }
 
-    /// Ends the take: its delays and its forced release are over. Why: DUCK and a hand win at any moment, with no delay.
+    /// Ends the take and the rehearsal: the delays and the forced release are over, and the faders go from where they
+    /// are. Why: DUCK and a hand win at any moment, with no delay.
     pub(crate) fn end_take(&mut self) {
         self.take = None;
+        self.rehearsal = None;
     }
 
     /// Tells if a forced release waits: the take goes back to the other input when its time is over.
@@ -134,27 +181,50 @@ impl Pod {
     }
 
     /// Gives the step of one sample for the fader that rises and for the one that falls, at `rate` samples a second. A
-    /// hand has both at once. A direction whose delay still runs has a step of 0.
+    /// hand has both at once. A direction whose delay still runs has a step of 0. REHEARSE has the times and the delays
+    /// of a take while it is held, and goes back in the same times, at most `REHEARSAL_RETURN_SECONDS`.
     fn steps(&self, rate: f64) -> (f64, f64) {
-        if self.fader.is_some() || self.hands.is_some() {
-            let step = 1.0 / (FADER_SECONDS * rate);
-            return (step, step);
-        }
+        let (waited, longest_seconds) = match self.rehearsal {
+            Some(rehearsal) if rehearsal.held => (Some(rehearsal.frames), f64::INFINITY),
+            Some(_) => (None, REHEARSAL_RETURN_SECONDS),
+            None if self.fader.is_some() || self.hands.is_some() => {
+                let step = 1.0 / (FADER_SECONDS * rate);
+                return (step, step);
+            }
+            None => (self.take.map(|take| take.frames), f64::INFINITY),
+        };
         let time_in_seconds = self.time_seconds.max(SHORTEST_TIME);
-        let waited = self.take.map(|take| take.frames);
-        let step = |seconds: f64, delay_seconds: f64| if waited.is_some_and(|frames| frames < delay_seconds * rate) { 0.0 } else { 1.0 / (seconds * rate) };
+        let step = |seconds: f64, delay_seconds: f64| if waited.is_some_and(|frames| frames < delay_seconds * rate) { 0.0 } else { 1.0 / (seconds.min(longest_seconds) * rate) };
         (step(time_in_seconds, self.timing.delay_in_seconds), step(self.timing.falling_seconds(time_in_seconds), self.timing.delay_out_seconds))
     }
 
     /// Moves the two faders one sample towards their targets, each direction in its own time and after its own delay,
-    /// and counts the sample of the take.
+    /// and counts the sample of the rehearsal, or else of the take: the counts of a take stand still while REHEARSE runs.
     ///
     /// Why: the worker calls it once for each sample.
     pub(crate) fn move_faders(&mut self, rate: f64) {
         let target = self.target();
         let (rising_step, falling_step) = self.steps(rate);
         advance_apart(self.mode, &mut self.faders, target, rising_step, falling_step);
-        self.count_take(self.faders == target, rate);
+        let arrived = self.faders == target;
+        if self.rehearsal.is_some() { self.count_rehearsal(arrived, rate) } else { self.count_take(arrived, rate) }
+    }
+
+    /// Counts one sample of the rehearsal. Held: it lets go by itself `REHEARSAL_LIMIT_SECONDS` after the faders came to
+    /// the other input. Let go: it is over when the faders are back.
+    fn count_rehearsal(&mut self, arrived: bool, rate: f64) {
+        let Some(rehearsal) = &mut self.rehearsal else { return };
+        if !rehearsal.held {
+            if arrived {
+                self.rehearsal = None;
+            }
+            return;
+        }
+        rehearsal.frames += 1.0;
+        if arrived {
+            rehearsal.arrived += 1.0;
+            rehearsal.held = rehearsal.arrived < REHEARSAL_LIMIT_SECONDS * rate;
+        }
     }
 
     /// Counts one sample of the take. At its targets, a take with no release is over; one with a release counts its
@@ -383,5 +453,104 @@ mod tests {
         pod.press_input(1);
         run(&mut pod, 2000);
         assert_eq!(pod.select, 2, "the take to INPUT 1 went back");
+    }
+
+    #[test]
+    fn rehearse_goes_to_the_other_input_and_back() {
+        let mut pod = pod_with(Mode::Cross, &[("time_out_s", 0.2), ("delay_in_s", 0.05)]);
+        pod.time_seconds = 0.8;
+        pod.rehearse("POD16", true).unwrap();
+        assert!(pod.rehearses());
+        // With the delays and the times of a take: the fall takes 200 samples, the rise waits 50 and takes 800.
+        let [falling, rising] = run(&mut pod, 1000);
+        assert!(falling.0 == 1 && near(falling.1, 200) && rising.0 == 51 && near(rising.1, 850), "fall {falling:?}, rise {rising:?}");
+        assert_eq!((pod.faders, pod.select, pod.duck, pod.hands, pod.take), (targets(2, false), 1, false, None, None), "the output is on INPUT 2; the keys are as before");
+        // Let go: back with no delay, the fall in its 200 samples, the rise in 500 (not its 800).
+        pod.rehearse("POD16", false).unwrap();
+        assert!(!pod.rehearses());
+        let [rising, falling] = run(&mut pod, 1000);
+        assert!(rising.0 == 1 && near(rising.1, 500) && falling.0 == 1 && near(falling.1, 200), "back: rise {rising:?}, fall {falling:?}");
+        assert_eq!((pod.faders, pod.select, pod.rehearsal), (targets(1, false), 1, None));
+    }
+
+    #[test]
+    fn rehearse_leaves_duck_and_a_hand_as_they_were() {
+        let mut pod = pod_with(Mode::Log, &[]);
+        pod.duck = true;
+        run(&mut pod, 200);
+        assert_eq!(pod.faders, targets(1, true));
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 200);
+        assert_eq!((pod.faders, pod.duck), (targets(2, false), true));
+        pod.rehearse("POD16", false).unwrap();
+        run(&mut pod, 200);
+        assert_eq!((pod.faders, pod.duck, pod.select, pod.rehearsal), (targets(1, true), true, 1, None));
+        // A hand: the faders come back to where the hand has them.
+        let mut pod = pod_with(Mode::Log, &[]);
+        pod.hands = Some([0.7, 0.2]);
+        run(&mut pod, 200);
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 200);
+        assert_eq!(pod.faders, targets(2, false));
+        pod.rehearse("POD16", false).unwrap();
+        run(&mut pod, 200);
+        assert_eq!((pod.faders, pod.hands, pod.select), ([0.7, 0.2], Some([0.7, 0.2]), 1));
+    }
+
+    #[test]
+    fn rehearse_lets_go_by_itself_after_five_seconds() {
+        let mut pod = pod_with(Mode::Cross, &[]);
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 100 + 4990);
+        assert!(pod.rehearses() && pod.faders == targets(2, false), "held for 5 seconds after the fade came there");
+        run(&mut pod, 20);
+        assert!(!pod.rehearses(), "let go by the Tap");
+        run(&mut pod, 200);
+        assert_eq!((pod.faders, pod.rehearsal), (targets(1, false), None));
+        pod.rehearse("POD16", false).unwrap(); // the page lets go late: nothing
+        assert_eq!(pod.rehearsal, None);
+    }
+
+    #[test]
+    fn rehearse_is_refused_with_manual_off_and_ends_with_a_key_or_a_hand() {
+        let mut pod = pod_with(Mode::Cross, &[]);
+        pod.manual = false;
+        assert!(pod.rehearse("POD16", true).is_err() && pod.rehearsal.is_none());
+        pod.manual = true;
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 30);
+        pod.manual = false;
+        pod.rehearse("POD16", false).unwrap(); // letting go is never refused
+        assert!(!pod.rehearses());
+        pod.manual = true;
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 30);
+        pod.press_input(2); // a key: a take from where the faders are
+        assert!(pod.rehearsal.is_none() && pod.take.is_some());
+        pod.rehearse("POD16", true).unwrap();
+        pod.end_take(); // DUCK or a hand (api.rs)
+        assert!(pod.rehearsal.is_none());
+    }
+
+    #[test]
+    fn rehearse_starts_no_release_and_a_waiting_one_stands_still() {
+        let mut pod = pod_with(Mode::Cross, &[("release_s", 0.5)]);
+        pod.rate = RATE as u32;
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 3000);
+        pod.rehearse("POD16", false).unwrap();
+        run(&mut pod, 3000);
+        assert_eq!((pod.select, pod.faders, pod.take), (1, targets(1, false), None), "no release from a rehearsal");
+        pod.press_input(2);
+        run(&mut pod, 300);
+        assert_eq!(pod.release_left_seconds(), Some(0.3));
+        pod.rehearse("POD16", true).unwrap();
+        run(&mut pod, 1000);
+        assert_eq!((pod.release_left_seconds(), pod.faders), (Some(0.3), targets(1, false)), "the count stands still");
+        pod.rehearse("POD16", false).unwrap();
+        run(&mut pod, 100);
+        assert_eq!((pod.faders, pod.select, pod.rehearsal), (targets(2, false), 2, None));
+        run(&mut pod, 400);
+        assert_eq!(pod.select, 1, "then the release goes back");
     }
 }

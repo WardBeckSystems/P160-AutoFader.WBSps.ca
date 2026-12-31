@@ -18,6 +18,9 @@
 //!               (`delay_in_s`, `delay_out_s`); DUCK and a hand never wait (XTM #446, timing.rs).
 //!   RELEASE     The forced release (`release_s`, 0: never): a take goes back to the other input this long after the
 //!               new input is fully up. It runs once. An INPUT key, DUCK or a hand ends the wait.
+//!   REHEARSE    While it is held (`rehearse`), the output fades to the other input with the delays and the times of a
+//!               take; let go, it goes back in at most 0.5 seconds. The keys and the hands stay as they are. The Tap
+//!               lets go by itself 5 seconds after the fade came there. With MANUAL off it is refused.
 //!   DUCK        A half-way fade (user, 2026-12-04: "a Duck like a half way fade"). The other input comes fully up.
 //!               The input on air goes only half way down its law (LOG / V: −24 decibels, CROSS: −6 decibels). Push again to go
 //!               back.
@@ -36,7 +39,7 @@
 //!
 //! ```text
 //! GET  /api/pods                                   each POD16: inputs, mode, time, the position of the fade, peaks
-//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?, time_out_s?, delay_in_s?, delay_out_s?, release_s?}
+//! POST /api/pods {id, in1?, in2?, duck_in?, mode?: "log"|"cross"|"v", manual?, select?: 1|2, duck?: true|false, fader?: 0…1|null, fader1?: 0…1.312|null, fader2?: 0…1.312|null, time_s?, time_out_s?, delay_in_s?, delay_out_s?, release_s?, rehearse?: true|false}
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
@@ -72,7 +75,7 @@ mod worker;
 pub use api::{devices, post, status};
 pub use law::{advance, advance_apart, fader_targets, gain, targets, Mode, FADER_TOP, HEADROOM_DECIBELS, KEY_DECIBELS, KEY_HOLD_SECONDS, LONGEST_TIME, SHORTEST_TIME};
 pub use plugin::plug;
-pub use timing::{LONGEST_DELAY, LONGEST_RELEASE};
+pub use timing::{LONGEST_DELAY, LONGEST_RELEASE, REHEARSAL_LIMIT_SECONDS, REHEARSAL_RETURN_SECONDS};
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -123,6 +126,8 @@ struct Pod {
     timing: timing::Timing,
     /// The take that an INPUT key started, while its delays or its fade run or its forced release waits.
     take: Option<timing::Take>,
+    /// REHEARSE, from its press until the faders are back. It is never saved.
+    rehearsal: Option<timing::Rehearsal>,
     /// The fader of each input, 0 … 1.
     faders: [f64; 2],
     channels: usize,
@@ -161,6 +166,7 @@ impl Pod {
             time_seconds: 1.0,
             timing: timing::Timing::default(),
             take: None,
+            rehearsal: None,
             faders: [1.0, 0.0],
             channels: 0,
             rate: 0,
@@ -186,7 +192,7 @@ impl Pod {
             "mode": self.mode.name(), "manual": self.manual, "select": self.select, "duck": self.duck,
             "duck_in": self.key, "duck_in_label": self.key_label, "keyed": self.keyed, "duck_in_dbfs": decibels(&self.key_peak), "fader": self.fader, "hands": self.hands, "time_s": self.time_seconds,
             "time_out_s": self.timing.time_out_seconds, "delay_in_s": self.timing.delay_in_seconds, "delay_out_s": self.timing.delay_out_seconds,
-            "release_s": self.timing.release_seconds, "release_left_s": self.release_left_seconds(),
+            "release_s": self.timing.release_seconds, "release_left_s": self.release_left_seconds(), "rehearse": self.rehearses(),
             "faders": self.faders.map(|fader| (fader * 1000.0).round() / 1000.0), "fading": (0..2).any(|fader| (self.faders[fader] - self.target()[fader]).abs() > 1e-6),
             "gain_db": gain_decibels,
             "channels": self.channels, "rate": self.rate,
@@ -200,9 +206,12 @@ impl Pod {
         self.wanted.is_none() || self.output.as_ref().map(|flow| (flow.channel_count, flow.sample_rate)) == self.wanted
     }
 
-    /// Gives the targets of the two faders: from the side fader while a hand is on it, else from the INPUT keys and
-    /// DUCK. Why: the worker fades towards these targets.
+    /// Gives the targets of the two faders: the other input while REHEARSE is held, else from the side fader while a
+    /// hand is on it, else from the INPUT keys and DUCK. Why: the worker fades towards these targets.
     fn target(&self) -> [f64; 2] {
+        if self.rehearses() {
+            return targets(3 - self.select, false);
+        }
         if let Some(hands) = self.hands {
             return hands;
         }

@@ -117,8 +117,8 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
     Ok(json_of(&id, &shared))
 }
 
-/// Sets the mode, MANUAL, the times and the keys that the request names. With MANUAL off, the INPUT keys and DUCK are
-/// refused.
+/// Sets the mode, MANUAL, the times and the keys that the request names. With MANUAL off, the INPUT keys, DUCK and a
+/// press of REHEARSE are refused.
 ///
 /// Why: apart from `post`, so that a test can push a key without a worker and without pods.json.
 fn set_keys(pod: &mut Pod, id: &str, request: &Map<String, Value>) -> Result<(), String> {
@@ -148,11 +148,14 @@ fn set_keys(pod: &mut Pod, id: &str, request: &Map<String, Value>) -> Result<(),
         pod.fader = None;
         pod.hands = None;
     }
+    if let Some(rehearse) = request.get("rehearse") {
+        pod.rehearse(id, wbs_values::is_switched_on(rehearse))?;
+    }
     Ok(())
 }
 
 /// Sets the faders that a hand has: the side fader (`fader`) or the two faders of the side module (`fader1`,
-/// `fader2`). A hand ends the take: its delays are over.
+/// `fader2`). A hand ends the take and the rehearsal: the delays and the forced release are over.
 ///
 /// Why: a hand wins at any moment.
 fn set_hands(pod: &mut Pod, request: &Map<String, Value>) -> Result<(), String> {
@@ -234,5 +237,21 @@ mod tests {
         assert!(pod.json("POD16")["release_left_s"].is_null());
         pod.manual = false;
         assert!(set_keys(&mut pod, "POD16", &request(r#"{"select": 2}"#)).is_err(), "MANUAL off: the INPUT keys are locked out");
+    }
+
+    #[test]
+    fn rehearse_is_a_key_that_is_held() {
+        let mut pod = Pod::new();
+        set_keys(&mut pod, "POD16", &request(r#"{"rehearse": true}"#)).unwrap();
+        let answer = pod.json("POD16");
+        assert_eq!((answer["rehearse"].as_bool(), answer["select"].as_u64(), answer["fading"].as_bool()), (Some(true), Some(1), Some(true)));
+        set_keys(&mut pod, "POD16", &request(r#"{"rehearse": false}"#)).unwrap();
+        assert_eq!(pod.json("POD16")["rehearse"].as_bool(), Some(false));
+        set_keys(&mut pod, "POD16", &request(r#"{"rehearse": true}"#)).unwrap();
+        set_hands(&mut pod, &request(r#"{"fader1": 0.5}"#)).unwrap();
+        assert!(pod.rehearsal.is_none(), "a hand ends the rehearsal");
+        pod.manual = false;
+        let refused = set_keys(&mut pod, "POD16", &request(r#"{"rehearse": true}"#)).unwrap_err();
+        assert!(refused.contains("MANUAL is off"), "{refused}");
     }
 }
