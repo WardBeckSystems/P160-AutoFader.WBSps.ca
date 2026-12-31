@@ -14,7 +14,7 @@ use wbs_mxl::{engine, MxlFlow};
 use wbs_rackio::block_loop::{self, BlockWorker, Every};
 use wbs_rackio::lead::Lead;
 use wbs_rackio::pace::{loud, loud64, Pace, MIXER_REST};
-use wbs_rackio::{lock, peaks_at_rate, Reader, MAX_BLOCK, MAX_CHANNELS, RING_S};
+use wbs_rackio::{lock, peaks_at_rate, Reader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS, RING_SECONDS};
 
 /// Starts the worker of a POD16, and stops its old worker first.
 ///
@@ -59,7 +59,7 @@ struct Input {
 }
 
 impl Input {
-    /// Gives the samples ready to read (at most MAX_BLOCK; an input that falls behind skips forward). A lost flow
+    /// Gives the samples ready to read (at most MAXIMUM_BLOCK; an input that falls behind skips forward). A lost flow
     /// closes the reader.
     ///
     /// Why: the worker reads only what each input has.
@@ -69,25 +69,25 @@ impl Input {
             self.reader = None;
             return 0;
         };
-        let length = reader.len().max(1);
+        let length = reader.ring_length().max(1);
         let mut available = (head + length - self.cursor) % length;
-        if available > MAX_BLOCK {
-            self.cursor = (head + length - MAX_BLOCK) % length;
-            available = MAX_BLOCK;
+        if available > MAXIMUM_BLOCK {
+            self.cursor = (head + length - MAXIMUM_BLOCK) % length;
+            available = MAXIMUM_BLOCK;
         }
         available
     }
     /// Lets all but the newest `frame_count` frames go. Why: what waited in an input while it was not the clock is old
     /// audio.
     fn keep(&mut self, frame_count: usize) {
-        if let Some((head, length)) = self.reader.as_ref().and_then(|reader| reader.head().map(|head| (head, reader.len().max(1)))) {
+        if let Some((head, length)) = self.reader.as_ref().and_then(|reader| reader.head().map(|head| (head, reader.ring_length().max(1)))) {
             self.cursor = (head + length - frame_count.min(length)) % length;
         }
     }
     /// Reads `sample_count` samples of each channel and moves the cursor on. Why: the worker mixes these blocks.
     fn take(&mut self, sample_count: usize) -> Vec<Vec<f32>> {
         let Some(reader) = &self.reader else { return Vec::new() };
-        let length = reader.len().max(1);
+        let length = reader.ring_length().max(1);
         let channels = reader.read(self.cursor, sample_count);
         self.cursor = (self.cursor + sample_count) % length;
         channels
@@ -102,7 +102,7 @@ impl Input {
 fn frames(inputs: &mut [Input], lead: &mut Lead, now: Instant) -> usize {
     let available: Vec<Option<usize>> = inputs.iter_mut().map(|input| if input.reader.is_some() { Some(input.available()) } else { None }).collect();
     let was = lead.at();
-    let frame_count = lead.frames(&available, MAX_BLOCK, now);
+    let frame_count = lead.frames(&available, MAXIMUM_BLOCK, now);
     if let Some(clock) = lead.at().filter(|_| lead.at() != was) {
         inputs[clock].keep(frame_count);
     }
@@ -175,9 +175,9 @@ impl Worker {
         }
         // The part of a frame that is left stays in the clock: else the output slips 50 milliseconds each 15
         // seconds or so.
-        self.quiet = if frame_count < MAX_BLOCK { self.quiet + Duration::from_secs_f64(frame_count as f64 / rate as f64) } else { Instant::now() };
+        self.quiet = if frame_count < MAXIMUM_BLOCK { self.quiet + Duration::from_secs_f64(frame_count as f64 / rate as f64) } else { Instant::now() };
         if let Some(flow) = output {
-            wbs_mxl::write_planar(&flow, &vec![vec![0.0f64; frame_count.min(MAX_BLOCK)]; channels]);
+            wbs_mxl::write_planar(&flow, &vec![vec![0.0f64; frame_count.min(MAXIMUM_BLOCK)]; channels]);
         }
         let mut guard = lock(&self.pod);
         guard.output_peak = vec![0.0; channels];
@@ -254,14 +254,14 @@ impl BlockWorker for Worker {
 fn open_input(pod: &Shared, number: usize, input: &mut Input, problems: &mut Vec<String>) {
     let name = if number == 2 { "DUCKER".to_string() } else { format!("INPUT {}", number + 1) };
     match Reader::open(&input.source) {
-        Some(reader) if (1..=MAX_CHANNELS).contains(&reader.channels()) => {
+        Some(reader) if (1..=MAXIMUM_CHANNELS).contains(&reader.channels()) => {
             input.cursor = reader.head().unwrap_or(0);
             let mut guard = lock(pod);
             if number == 2 { guard.key_label = reader.label(); } else { guard.labels[number] = reader.label(); }
             drop(guard);
             input.reader = Some(reader);
         }
-        Some(reader) => problems.push(format!("{name}: {} channels (1 … {MAX_CHANNELS})", reader.channels())),
+        Some(reader) => problems.push(format!("{name}: {} channels (1 … {MAXIMUM_CHANNELS})", reader.channels())),
         None => problems.push(format!("{name}: {} not found", input.source)),
     }
 }
@@ -356,7 +356,7 @@ fn worker(id: &str, pod: &Shared, stop: &AtomicBool) {
 /// Opens the output of a POD16 that receives nothing: two channels at 48 kilohertz. Why: the output is always there.
 fn open_silent(id: &str, pod: &Shared) {
     let mxl_engine = engine();
-    let flow = Arc::new(MxlFlow::new(&mxl_engine.shm_base_dir(), &mxl_engine.domain_id(), &out_flow_id(id), &shown_name(id), 48000, 2, 48000 * RING_S, 256, "rack"));
+    let flow = Arc::new(MxlFlow::new(&mxl_engine.shared_memory_base_folder(), &mxl_engine.domain_id(), &out_flow_id(id), &shown_name(id), 48000, 2, 48000 * RING_SECONDS, 256, "rack"));
     wbs_mxl::register_flow(flow.clone());
     let mut guard = lock(pod);
     guard.channels = 2;
@@ -385,9 +385,9 @@ fn open_output(id: &str, pod: &Shared, inputs: &[Input]) {
     close_output(pod);
     let mxl_engine = engine();
     let label = shown_name(id);
-    let flow = Arc::new(MxlFlow::new(&mxl_engine.shm_base_dir(), &mxl_engine.domain_id(), &out_flow_id(id), &label, rate, channels, rate as usize * RING_S, 256, "rack"));
+    let flow = Arc::new(MxlFlow::new(&mxl_engine.shared_memory_base_folder(), &mxl_engine.domain_id(), &out_flow_id(id), &label, rate, channels, rate as usize * RING_SECONDS, 256, "rack"));
     wbs_mxl::register_flow(flow.clone());
-    wbs_log::info("pods", &format!("{id}: writing {} ({channels} ch, {rate} Hz)", flow.flow_id));
+    wbs_log::information("pods", &format!("{id}: writing {} ({channels} ch, {rate} Hz)", flow.flow_id));
     let mut guard = lock(pod);
     guard.channels = channels;
     guard.rate = rate;
@@ -439,7 +439,7 @@ mod tests {
         const FRAMES: usize = 480;
         let source = |id: &str| {
             let media = engine();
-            let flow = Arc::new(MxlFlow::new(&media.shm_base_dir(), &media.domain_id(), id, id, 48000, 1, 480_000, 256, "rack"));
+            let flow = Arc::new(MxlFlow::new(&media.shared_memory_base_folder(), &media.domain_id(), id, id, 48000, 1, 480_000, 256, "rack"));
             flow.birth();
             flow.set_clock_locked(false);
             wbs_mxl::register_flow(flow.clone());

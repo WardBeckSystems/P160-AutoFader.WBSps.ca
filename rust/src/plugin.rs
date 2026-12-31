@@ -4,7 +4,7 @@
 //!
 //! Why a separate file: the plugin contract of the Tap (`wbs_plugin`) is one job. Used by: lib.rs (`plug`).
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 /// The P160 plugin. Why: the Tap host routes /api/pods to it.
@@ -34,7 +34,7 @@ impl Plugin for PodsPlugin {
     /// Answers POST /api/pods.
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
         match path {
-            "/api/pods" => Some(loads_obj(body).and_then(|request| crate::post(&request)).map(|answer| json_reply(&answer))),
+            "/api/pods" => Some(loads_object(body).and_then(|request| crate::post(&request)).map(|answer| json_reply(&answer))),
             _ => None,
         }
     }
@@ -92,8 +92,8 @@ fn hop(flow: &str) -> Option<wbs_plugin::path::Hop> {
 ///
 /// Why: IS-07, IS-12 (the NMOS (Networked Media Open Specifications) event and control interfaces), the API
 /// (Application Programming Interface) card and LOGIC read and set the rack through these parameters.
-pub fn parameters() -> Vec<wbs_plugin::params::Param> {
-    use wbs_plugin::params::Param;
+pub fn parameters() -> Vec<wbs_plugin::params::Parameter> {
+    use wbs_plugin::params::Parameter;
     const MODULE: &str = "pods";
     const ADDRESS: &str = "/api/pods";
     let mut parameters = Vec::new();
@@ -101,19 +101,19 @@ pub fn parameters() -> Vec<wbs_plugin::params::Param> {
         let id = if number == 1 { "POD16".to_string() } else { format!("POD16.{number}") };
         let (path, label, pointer) = (format!("pods/{number}"), id.clone(), format!("/pods/{id}"));
         let body = |key: &str| format!(r#"{{"id": "{id}", "{key}": $v}}"#);
-        parameters.push(Param::options(MODULE, format!("{path}/mode"), format!("{label} · MODE"), &["log", "cross", "v"]).read(ADDRESS, format!("{pointer}/mode")).write(ADDRESS, body("mode")));
-        parameters.push(Param::boolean(MODULE, format!("{path}/manual"), format!("{label} · MANUAL")).read(ADDRESS, format!("{pointer}/manual")).write(ADDRESS, body("manual")));
-        parameters.push(Param::number(MODULE, format!("{path}/input"), format!("{label} · INPUT"), 1.0, 2.0, "", 1.0).read(ADDRESS, format!("{pointer}/select")));
-        parameters.push(Param::action(MODULE, format!("{path}/input/1"), format!("{label} · INPUT 1")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 1}}"#)).on_air());
-        parameters.push(Param::action(MODULE, format!("{path}/input/2"), format!("{label} · INPUT 2")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 2}}"#)).on_air());
-        parameters.push(Param::boolean(MODULE, format!("{path}/duck"), format!("{label} · DUCK")).read(ADDRESS, format!("{pointer}/duck")).write(ADDRESS, body("duck")).on_air());
-        parameters.push(Param::number(MODULE, format!("{path}/time"), format!("{label} · FADE TIME"), crate::SHORTEST_TIME, crate::LONGEST_TIME, "s", 0.01).read(ADDRESS, format!("{pointer}/time_s")).write(ADDRESS, body("time_s")));
-        parameters.push(Param::number(MODULE, format!("{path}/fader"), format!("{label} · FADER"), 0.0, 1.0, "", 0.01).read(ADDRESS, format!("{pointer}/fader")).write(ADDRESS, body("fader")).on_air());
-        parameters.push(Param::number(MODULE, format!("{path}/fader1"), format!("{label} · FADER 1"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/0")).write(ADDRESS, body("fader1")).on_air());
-        parameters.push(Param::number(MODULE, format!("{path}/fader2"), format!("{label} · FADER 2"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/1")).write(ADDRESS, body("fader2")).on_air());
-        parameters.push(Param::text(MODULE, format!("{path}/in1"), format!("{label} · INPUT 1 SOURCE")).read(ADDRESS, format!("{pointer}/in1")).write(ADDRESS, body("in1")).on_air());
-        parameters.push(Param::text(MODULE, format!("{path}/in2"), format!("{label} · INPUT 2 SOURCE")).read(ADDRESS, format!("{pointer}/in2")).write(ADDRESS, body("in2")).on_air());
-        parameters.push(Param::text(MODULE, format!("{path}/duck_in"), format!("{label} · DUCKER SOURCE")).read(ADDRESS, format!("{pointer}/duck_in")).write(ADDRESS, body("duck_in")).on_air());
+        parameters.push(Parameter::options(MODULE, format!("{path}/mode"), format!("{label} · MODE"), &["log", "cross", "v"]).read(ADDRESS, format!("{pointer}/mode")).write(ADDRESS, body("mode")));
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/manual"), format!("{label} · MANUAL")).read(ADDRESS, format!("{pointer}/manual")).write(ADDRESS, body("manual")));
+        parameters.push(Parameter::number(MODULE, format!("{path}/input"), format!("{label} · INPUT"), 1.0, 2.0, "", 1.0).read(ADDRESS, format!("{pointer}/select")));
+        parameters.push(Parameter::action(MODULE, format!("{path}/input/1"), format!("{label} · INPUT 1")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 1}}"#)).on_air());
+        parameters.push(Parameter::action(MODULE, format!("{path}/input/2"), format!("{label} · INPUT 2")).write(ADDRESS, format!(r#"{{"id": "{id}", "select": 2}}"#)).on_air());
+        parameters.push(Parameter::boolean(MODULE, format!("{path}/duck"), format!("{label} · DUCK")).read(ADDRESS, format!("{pointer}/duck")).write(ADDRESS, body("duck")).on_air());
+        parameters.push(Parameter::number(MODULE, format!("{path}/time"), format!("{label} · FADE TIME"), crate::SHORTEST_TIME, crate::LONGEST_TIME, "s", 0.01).read(ADDRESS, format!("{pointer}/time_s")).write(ADDRESS, body("time_s")));
+        parameters.push(Parameter::number(MODULE, format!("{path}/fader"), format!("{label} · FADER"), 0.0, 1.0, "", 0.01).read(ADDRESS, format!("{pointer}/fader")).write(ADDRESS, body("fader")).on_air());
+        parameters.push(Parameter::number(MODULE, format!("{path}/fader1"), format!("{label} · FADER 1"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/0")).write(ADDRESS, body("fader1")).on_air());
+        parameters.push(Parameter::number(MODULE, format!("{path}/fader2"), format!("{label} · FADER 2"), 0.0, crate::law::FADER_TOP, "", 0.01).read(ADDRESS, format!("{pointer}/faders/1")).write(ADDRESS, body("fader2")).on_air());
+        parameters.push(Parameter::text(MODULE, format!("{path}/in1"), format!("{label} · INPUT 1 SOURCE")).read(ADDRESS, format!("{pointer}/in1")).write(ADDRESS, body("in1")).on_air());
+        parameters.push(Parameter::text(MODULE, format!("{path}/in2"), format!("{label} · INPUT 2 SOURCE")).read(ADDRESS, format!("{pointer}/in2")).write(ADDRESS, body("in2")).on_air());
+        parameters.push(Parameter::text(MODULE, format!("{path}/duck_in"), format!("{label} · DUCKER SOURCE")).read(ADDRESS, format!("{pointer}/duck_in")).write(ADDRESS, body("duck_in")).on_air());
     }
     parameters
 }

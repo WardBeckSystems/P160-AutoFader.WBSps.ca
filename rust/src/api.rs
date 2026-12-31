@@ -9,7 +9,7 @@ use crate::store::save;
 use crate::worker::run;
 use crate::{out_flow_id, pod, shown_name, state, Pod, Shared, P160};
 use serde_json::{json, Map, Value};
-use wbs_rackio::{lock, MAX_CHANNELS};
+use wbs_rackio::{lock, MAXIMUM_CHANNELS};
 
 /// Gives the state for GET /api/pods: each POD16, the range of the fade time, the modes and the channel limit.
 ///
@@ -17,7 +17,7 @@ use wbs_rackio::{lock, MAX_CHANNELS};
 pub fn status() -> Value {
     let all = lock(state());
     let pods: Map<String, Value> = all.iter().map(|(id, shared)| (id.clone(), lock(shared).json(id))).collect();
-    json!({"pods": pods, "time_range": [SHORTEST_TIME, LONGEST_TIME], "modes": ["log", "cross", "v"], "max_channels": MAX_CHANNELS})
+    json!({"pods": pods, "time_range": [SHORTEST_TIME, LONGEST_TIME], "modes": ["log", "cross", "v"], "max_channels": MAXIMUM_CHANNELS})
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the POD16s of the P160, then each other POD16 made over the API.
