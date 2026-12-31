@@ -186,10 +186,11 @@ fn state() -> &'static Mutex<BTreeMap<String, Shared>> {
     STATE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// Tells if `id` is a POD16 id: POD16, POD16.2 … POD16.99. Why: the API refuses other ids.
+/// Tells if `id` is a POD16 id: POD16, POD16.2 … POD16.99. Why: the API refuses other ids. The number has one spelling
+/// only (not `.02`), so that there are no more than 99.
 fn valid_id(id: &str) -> bool {
     let mut parts = id.split('.');
-    parts.next() == Some("POD16") && parts.next().is_none_or(|number| number.parse::<u32>().is_ok_and(|number| (2..100).contains(&number))) && parts.next().is_none()
+    parts.next() == Some("POD16") && parts.next().is_none_or(|number| (2..100u32).any(|copy| copy.to_string() == number)) && parts.next().is_none()
 }
 
 /// Gives the output flow id of a POD16 (POD16.3 → `wbs-pod-pod16-3`).
@@ -262,6 +263,7 @@ mod tests {
     fn ids() {
         assert!(valid_id("POD16") && valid_id("POD16.10"));
         assert!(!valid_id("POD16.1") && !valid_id("POD17") && !valid_id("POD16.2.3"));
+        assert!(["POD16.02", "POD16.+2", "POD16.002", "POD16."].iter().all(|id| !valid_id(id)), "one spelling for each");
         assert_eq!(out_flow_id("POD16.3"), "wbs-pod-pod16-3");
     }
 }
