@@ -18,7 +18,7 @@ use wbs_rackio::block_loop::{self, BlockWorker};
 use wbs_rackio::lead::Lead;
 use wbs_rackio::opener::Opener;
 use wbs_rackio::pace::{loud, loud64, Pace, MIXER_REST};
-use wbs_rackio::{hold_peak, lock, peaks_at_rate, real_time, Buffers, HeldReader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS};
+use wbs_rackio::{hold_peak, lock, peaks_at_rate, Buffers, HeldReader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS};
 
 /// Starts the worker of a POD16, and stops its old worker first.
 ///
@@ -339,17 +339,10 @@ fn set_meters(pod: &mut Pod, blocks: &[Block; INPUTS], mix: &[Vec<f64>]) {
 ///
 /// Why: the POD16 is a fader between two MXL (Media eXchange Layer) flows. An input that runs in real time is the
 /// clock (`frames`); with no input, the worker writes silence at the rate of the flow, so that the output is always
-/// there. The two steps are those of wbs_rackio `BlockWorker`; the loop is not `block_loop::run`, which would give
-/// this thread real-time priority, and a POD16 runs at ordinary priority. It is an audio thread all the same: wbs_mxl
-/// leaves its file work to another thread.
+/// there. The loop is the shared one of wbs_rackio, at ordinary priority as always.
 fn worker(id: &str, pod: &Shared, stop: &AtomicBool) {
     let opener = Opener::start(&format!("open-{id}"), INPUTS, PodClerk::new(id, pod));
-    let mut worker = Worker::new(pod, Instant::now, opener);
-    real_time::declare_audio_thread();
-    while !stop.load(Ordering::Acquire) {
-        let wait = worker.pass();
-        std::thread::sleep(wait);
-    }
+    block_loop::run_at_ordinary_priority(|| Worker::new(pod, Instant::now, opener), Some(stop));
 }
 
 /// The recorded blocks of a run.
