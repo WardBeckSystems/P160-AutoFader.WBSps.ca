@@ -392,7 +392,7 @@ The times of each direction (each starts at 0, and a `pods.json` without them fa
 | `delay_in_s`, `delay_out_s` | 0 … 10 s | The wait after an INPUT key, before each direction. DUCK and a hand never wait |
 | `release_s` | 0 … 3600 s | Forced release: back to the other input, this long after the new one is fully up. 0 = never |
 | `release_left_s` | read only | The seconds until the release goes back, or `null` |
-| `rehearse` | `true`, then `false` | Held: the output fades to the other input. Let go: back in max. 0.5 s. Not saved, and in no snapshot |
+| `rehearse` | `true`, then `false` | Held: the output fades to the other input. Let go: back in max. 0.5 s. Not saved, in no snapshot and not in the change log |
 
 - An INPUT key that changes the input starts a take: the delays count from it. The same key again does not start them again.
 - A hand (`fader`, `fader1`, `fader2`), DUCK or an INPUT key ends the delays, the release and the rehearsal.

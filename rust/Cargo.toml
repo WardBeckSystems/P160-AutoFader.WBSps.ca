@@ -10,14 +10,14 @@ publish = false
 # Audio Tap patches that address to its SUB MODULE - core/ folder (WardBeckSystems/Ward-Beck-Audio-Tap#101).
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-wbs-log = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
-wbs-plugin = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
-wbs-values = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
-wbs-mxl = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
-wbs-rackio = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
+wbs-log = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
+wbs-plugin = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
+wbs-values = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
+wbs-mxl = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
+wbs-rackio = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
 
 [build-dependencies]
-wbs-plugin-build = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
+wbs-plugin-build = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
 
 [dev-dependencies]
-wbs-pass-proof = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "e88b753108a8e69bd66a179f7a374416c7c83bf7" }
+wbs-pass-proof = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", rev = "90d1329ce39c98502886496b9df920c260bd554d" }
