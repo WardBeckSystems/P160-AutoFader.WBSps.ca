@@ -1,7 +1,7 @@
 [package]
 name = "wbs-pods"
 description = "The P160 rack (the XTM's P160 tab): POD16 stereo audio faders over MXL flows"
-version = "26.12.30"
+version = "26.12.31"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
