@@ -30,6 +30,7 @@ import { knobDragTravel, wheelTravel } from '../../src/modules/knob-drag';
 import { racks } from '../../src/audio/engine/racks';
 import { shownFrames, putVariable, drawWhenShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
+import { tapOrHold } from '../../src/core/tap-or-hold';
 import { pods, hasTimes } from './pods';
 import { MODES, TIME_KNOBS, canRehearse, knobSeconds, knobTitle, pod16Html, releaseText } from './POD16';
 import { installPgDefinitions } from '../../src/modules/pg-fader';
@@ -118,43 +119,31 @@ export class P160View {
   }
 
   /**
-   * Makes REHEARSE a key that is held: down sends `rehearse: true`; up, a cancelled or lost pointer, a pointer that
-   * leaves the key, a window that loses the focus and a hidden page send `false`. Space and Enter hold it from the
-   * keyboard. The Tap lets go by itself 5 seconds after the fade arrived, for a page that is closed while it holds.
-   * The key captures the pointer, so that a card or a tip that opens over it does not end the hold; the place of the
-   * pointer says when it left the key.
+   * Puts REHEARSE under the console's rule for a key that is only held (`hold_only` of src/core/tap-or-hold.ts, XTM
+   * (Ward-Beck XTM console) #405): down sends `rehearse: true`; up, a cancelled pointer, a hidden or closed page send
+   * `false`. Space and Enter hold it from the keyboard. The Tap lets go by itself 5 seconds after the fade arrived,
+   * for a page that dies while it holds.
    *
-   * Why a plain held key, with one press: the shared hold key and the two presses ON AIR of the console (XTM #405,
-   * #400) are not built yet; this key moves to them when they are.
+   * Why one press also ON AIR: the table of the two presses (XTM #400) is not built yet; its `mayPress` goes here.
    */
   private holdRehearse(): void {
-    const keyOf = (event: Event) => (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-pod-rehearse]');
-    const press = (event: Event) => {
-      const key = keyOf(event);
-      if (!key || key.disabled || this.rehearsing) return;
-      event.preventDefault();
-      if (pods.set(key.dataset.podRehearse!, { rehearse: true })) return;
-      this.rehearsing = key.dataset.podRehearse!;
-      key.classList.add('active');
-      // (a press that a script made has no pointer to capture)
-      if (event instanceof PointerEvent) { try { key.setPointerCapture(event.pointerId); } catch { /* no such pointer */ } }
-    };
-    const letGo = () => {
-      if (!this.rehearsing) return;
-      pods.set(this.rehearsing, { rehearse: false });
-      this.rehearsing = null;
-      this.render();
-    };
-    this.element.addEventListener('pointerdown', (event) => { if (event.button === 0) press(event); });
-    this.element.addEventListener('pointermove', (event) => {
-      const key = this.rehearsing ? keyOf(event) : null, box = key?.getBoundingClientRect();
-      if (box && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) letGo();
+    tapOrHold(this.element, (target) => {
+      const key = target.closest<HTMLButtonElement>('button[data-pod-rehearse]');
+      if (!key) return null;
+      const id = key.dataset.podRehearse!;
+      if (key.disabled && this.rehearsing !== id) return null;
+      // `lit` is always false: this key never latches, so each press sends on and each end sends off.
+      return { name: `pods/${id}/rehearse`, manner: 'hold_only', lit: false, turn: (on) => this.rehearse(id, on) };
     });
-    this.element.addEventListener('lostpointercapture', (event) => { if (keyOf(event)) letGo(); });
-    this.element.addEventListener('keydown', (event) => { if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) press(event); });
-    this.element.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') letGo(); });
-    for (const name of ['pointerup', 'pointercancel', 'blur', 'pagehide']) window.addEventListener(name, letGo);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+  }
+
+  /** Holds REHEARSE of POD16 `id`, or lets it go. A press that the client refuses (no Tap) holds nothing. */
+  private rehearse(id: string, on: boolean): void {
+    if (on && pods.set(id, { rehearse: true })) return;
+    if (!on && this.rehearsing !== id) return;
+    if (!on) pods.set(id, { rehearse: false });
+    this.rehearsing = on ? id : null;
+    if (on) this.paint(); else this.render(); // (held: the key keeps its element; let go: the rack may be drawn again)
   }
 
   /** Control + click on a time knob (src/modules/ctrl-reset.ts sends it as a double-click marked `unity`): OUT goes back to "same as IN", IN to 1 second. Gives true when the event was on a knob. */
