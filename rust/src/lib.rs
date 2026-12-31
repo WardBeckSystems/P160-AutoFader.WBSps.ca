@@ -206,12 +206,6 @@ fn state() -> &'static Mutex<BTreeMap<String, Shared>> {
     STATE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// Gives each POD16 made so far with its id. Why: whoever goes through them waits for the lock of each one, and must not hold
-/// the map's meanwhile.
-fn all_pods() -> Vec<(String, Shared)> {
-    lock(state()).iter().map(|(id, shared)| (id.clone(), shared.clone())).collect()
-}
-
 /// Tells if `id` is a POD16 id: POD16, POD16.2 … POD16.99. Why: the API refuses other ids.
 fn valid_id(id: &str) -> bool {
     let mut parts = id.split('.');
@@ -231,6 +225,12 @@ fn pod(id: &str) -> Result<Shared, String> {
         return Err(format!("no POD16 '{id}' (POD16, POD16.2 … POD16.99)"));
     }
     Ok(lock(state()).entry(id.to_string()).or_insert_with(|| Arc::new(Mutex::new(Pod::new()))).clone())
+}
+
+/// Gives each POD16 made so far with its id. Why: whoever goes through them waits for the lock of each one, and must not hold
+/// the map's meanwhile.
+fn all_pods() -> Vec<(String, Shared)> {
+    lock(state()).iter().map(|(id, shared)| (id.clone(), shared.clone())).collect()
 }
 
 /// The POD16s of the P160 (the XTM's P160 tab: POD16, POD16.2 … POD16.5). Each runs and transmits from the start.
