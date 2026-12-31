@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "p160", "minModules": 10, "models": ["POD16"]}
+    {"view": "p160", "minModules": 10, "models": ["POD16"], "selectors": {".ir-knob[data-ir-key=\"time_s\"]": 5, ".ir-knob[data-ir-key=\"time_out_s\"]": 5, "button[data-pod-rehearse]": 5, "[data-pod-release]": 5}}
   ],
   "rust": {"crates": ["wbs-pods"]},
   "api": [

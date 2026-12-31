@@ -18,13 +18,23 @@ const DAEMON = tapBase();
 
 /** The fade mode: LOG FADE, CROSS FADE or V-FADE. */
 export type Mode = 'log' | 'cross' | 'v';
+/**
+ * The Tap's names, on the wire, of the times of each direction (XTM #446), each in seconds: the time of the input that
+ * falls (0: the same as `time_s`), the delay after an INPUT key before the new input rises and before the old one falls,
+ * and the forced release (0: never). An older Tap gives none of them: the face then dims OUT and REHEARSE.
+ */
+export type TimeField = 'time_out_s' | 'delay_in_s' | 'delay_out_s' | 'release_s';
+/** The Tap's name, on the wire, of the seconds until the forced release goes back to the other input (null: none waits). */
+export type ReleaseCount = 'release_left_s';
 /** One POD16 as GET /api/pods gives it. Why: the faces draw from it. */
 /** The field names are the Tap's, on the wire: `time_s` the fade time in seconds, `gain_db` the gain of each input in
  *  decibels, `*_dbfs` the peaks in decibels full scale. */
-export interface Pod {
+export interface Pod extends Partial<Record<TimeField, number>>, Partial<Record<ReleaseCount, number | null>> {
   id: string;
   in1: string; in2: string; in1_label: string; in2_label: string;
   mode: Mode; manual: boolean; select: 1 | 2; duck: boolean; fader: number | null; time_s: number;
+  /** REHEARSE is held: the output is on its way to the other input, or there (XTM (Ward-Beck XTM console) #446; an older Tap does not say it). */
+  rehearse?: boolean;
   /** The two faders of the side module while a hand has them (INPUT 1, INPUT 2), or null. */
   hands?: [number, number] | null;
   /** The DUCKER: the interrupt flow (heard on top of the program; the program goes down while it talks), its label, whether it is active now, and its levels. */
@@ -46,6 +56,11 @@ export const fresh = (id: string): Pod => ({
   faders: [1, 0], gain_db: [0, -120], fading: false, channels: 0, rate: 0, out_flow: null, out_label: null,
   in1_dbfs: [], in2_dbfs: [], out_dbfs: [], error: '',
 });
+
+/** Tells if the Tap of this POD16 knows the times of each direction and REHEARSE (an older Tap gives no `time_out_s`). Why: the face dims what the Tap cannot do. */
+export const hasTimes = (pod: Pod): boolean => typeof pod.time_out_s === 'number';
+/** Gives the time of the input that falls, in seconds: its own, or the FADE TIME while it is "same" (0). Why: the pointer of OUT follows IN until it is turned. */
+export const timeOut = (pod: Pod): number => pod.time_out_s || pod.time_s;
 
 /** Gives the output flow id of a POD16 (out_flow_id in the TAP). Why: a receiver pick must leave out the POD16's own output. */
 export const podFlowId = (id: string) => `wbs-pod-${id.toLowerCase().replace('.', '-')}`;
@@ -86,7 +101,7 @@ class Pods {
       this.busy = false;
     }
     // Draw again when more than the meters changed. The positions of the faders move the caps and the lamps, not the faces.
-    const shape = JSON.stringify(Object.values(this.pods).map((pod) => [pod.id, pod.in1, pod.in2, pod.in1_label, pod.in2_label, pod.duck_in, pod.duck_in_label, pod.mode, pod.manual, pod.select, pod.duck, pod.time_s, pod.channels, pod.out_label, pod.error]));
+    const shape = JSON.stringify(Object.values(this.pods).map((pod) => [pod.id, pod.in1, pod.in2, pod.in1_label, pod.in2_label, pod.duck_in, pod.duck_in_label, pod.mode, pod.manual, pod.select, pod.duck, pod.time_s, pod.time_out_s, pod.channels, pod.out_label, pod.error]));
     if (shape !== this.shape) { this.shape = shape; this.emit(); }
   }
 
@@ -94,7 +109,7 @@ class Pods {
   of(id: string): Pod { return this.pods[id] ?? fresh(id); }
 
   /** Sends a change and shows it at once. Gives null, or the reason when it cannot send. Why: each key, knob and pick of the faces goes through here. */
-  set(id: string, change: Partial<Record<'in1' | 'in2' | 'duck_in' | 'mode' | 'manual' | 'select' | 'duck' | 'fader' | 'fader1' | 'fader2' | 'time_s', unknown>>): string | null {
+  set(id: string, change: Partial<Record<'in1' | 'in2' | 'duck_in' | 'mode' | 'manual' | 'select' | 'duck' | 'fader' | 'fader1' | 'fader2' | 'time_s' | 'rehearse' | TimeField, unknown>>): string | null {
     if (!this.online) return 'no TAP';
     const pod = (this.pods[id] ??= fresh(id));
     Object.assign(pod, change);

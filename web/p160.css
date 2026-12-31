@@ -36,3 +36,9 @@
 /* the ghost cap that the hand moves in MANUAL */
 .p160-pg .p160-ghost { position: absolute; inset: 0; width: auto; height: auto; opacity: 0.45; pointer-events: none; }
 .p160-pg .p160-ghost[hidden] { display: none; }
+/* REHEARSE in the drawer of the bottom screw: a key that is held (XTM #446); below it the count of the forced release */
+.p160-rx .p160-rehearse { width: 100%; min-height: 22px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.p160-rx .p160-rehearse:disabled { opacity: 0.4; cursor: not-allowed; }
+.p160-rx .p160-release:empty { display: none; }
+/* OUT on a Tap that has one fade time only: dim, and it does not turn */
+.p160-mod .ir-knob.p160-old { opacity: 0.3; filter: grayscale(1); cursor: not-allowed; }
