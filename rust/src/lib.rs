@@ -81,6 +81,7 @@ fn room_for_peaks() -> Vec<f32> {
 /// The state of one POD16: its inputs, its keys, the fade, the DUCKER, the output flow and the meters.
 ///
 /// Why: the API, the worker and the store share this state under the lock of the POD16.
+#[derive(Clone)]
 struct Pod {
     /// The flow ids of INPUT 1 and INPUT 2 ("" = none).
     inputs: [String; 2],
@@ -203,6 +204,12 @@ type Shared = Arc<Mutex<Pod>>;
 fn state() -> &'static Mutex<BTreeMap<String, Shared>> {
     static STATE: OnceLock<Mutex<BTreeMap<String, Shared>>> = OnceLock::new();
     STATE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// Gives each POD16 made so far with its id. Why: whoever goes through them waits for the lock of each one, and must not hold
+/// the map's meanwhile.
+fn all_pods() -> Vec<(String, Shared)> {
+    lock(state()).iter().map(|(id, shared)| (id.clone(), shared.clone())).collect()
 }
 
 /// Tells if `id` is a POD16 id: POD16, POD16.2 … POD16.99. Why: the API refuses other ids.

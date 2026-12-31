@@ -7,7 +7,7 @@
 use crate::law::{Mode, LONGEST_TIME, SHORTEST_TIME};
 use crate::store::save;
 use crate::worker::run;
-use crate::{out_flow_id, pod, shown_name, state, Pod, Shared, P160};
+use crate::{all_pods, out_flow_id, pod, shown_name, Pod, Shared, P160};
 use serde_json::{json, Map, Value};
 use wbs_rackio::{lock, MAXIMUM_CHANNELS};
 
@@ -15,16 +15,28 @@ use wbs_rackio::{lock, MAXIMUM_CHANNELS};
 ///
 /// Why: the P160 face of the XTM (Ward-Beck XTM console) draws from this answer.
 pub fn status() -> Value {
-    let all = lock(state());
-    let pods: Map<String, Value> = all.iter().map(|(id, shared)| (id.clone(), lock(shared).json(id))).collect();
+    let pods: Map<String, Value> = all_pods()
+        .into_iter()
+        .map(|(id, shared)| {
+            let answer = json_of(&id, &shared);
+            (id, answer)
+        })
+        .collect();
     json!({"pods": pods, "time_range": [SHORTEST_TIME, LONGEST_TIME], "modes": ["log", "cross", "v"], "max_channels": MAXIMUM_CHANNELS})
+}
+
+/// Gives POD16 `id` as the API shows it. Why: its audio thread waits for its lock, so the lock is held for a copy only, and the
+/// text is built after that.
+fn json_of(id: &str, shared: &Shared) -> Value {
+    let pod = lock(shared).clone();
+    pod.json(id)
 }
 
 /// Gives the devices of the rack (GET /api/plugins): the POD16s of the P160, then each other POD16 made over the API.
 ///
 /// Why: the Tap lists each device of each plugin. The call is fast: it reads the state of each POD16 under its lock.
 pub fn devices() -> Vec<wbs_plugin::Device> {
-    let pods: Vec<(String, Shared)> = lock(state()).iter().map(|(id, shared)| (id.clone(), shared.clone())).collect();
+    let pods = all_pods();
     let mut devices: Vec<wbs_plugin::Device> = P160.iter().filter(|id| !pods.iter().any(|(made, _)| made == *id)).map(|id| pod_device(id, None)).collect();
     devices.extend(pods.iter().map(|(id, shared)| pod_device(id, Some(&lock(shared)))));
     devices.sort_by_key(|device| pod_order(&device.id));
@@ -152,8 +164,7 @@ pub fn post(request: &Map<String, Value>) -> Result<Value, String> {
         run(&id, &shared);
     }
     save();
-    let answer = lock(&shared).json(&id);
-    Ok(answer)
+    Ok(json_of(&id, &shared))
 }
 
 #[cfg(test)]
