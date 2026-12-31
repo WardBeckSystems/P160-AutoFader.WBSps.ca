@@ -24,13 +24,13 @@
 
 import { patchRack } from '../../src/modules/rack-patch';
 import { installKnobDefs, toT, fromT, receiverScrewClick } from '../../src/modules/insert-rack';
-import { knobDragT, wheelT } from '../../src/modules/knob-drag';
+import { knobDragTravel, wheelTravel } from '../../src/modules/knob-drag';
 import { racks } from '../../src/audio/engine/racks';
-import { shownFrames, putVar, drawWhenShown } from '../../src/modules/visible-loop';
+import { shownFrames, putVariable, drawWhenShown } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { pods } from './pods';
 import { MODES, FADE_TIME, pod16Html } from './POD16';
-import { installPgDefs } from '../../src/modules/pg-fader';
+import { installPgDefinitions } from '../../src/modules/pg-fader';
 import { capOf, faderAt, faderHtml, tapes } from './FADER';
 import { editTape, tapeBusy } from '../../src/modules/masking-tape';
 
@@ -155,7 +155,7 @@ export class P160View {
   private render(): void {
     if (tapeBusy(this.element)) return;
     if (this.dragging || this.held.size) return; // The knob or fader in the hand keeps its element.
-    installPgDefs();
+    installPgDefinitions();
     // Only the modules that changed are drawn again (src/modules/rack-patch.ts).
     patchRack(this.element, `<div class="wbs-bay ir-bay p160-bay">${P160_IDS.map(pairHtml).join('')}</div>`);
   }
@@ -229,7 +229,7 @@ export class P160View {
     const knob = (event.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
     this.dragging = true;
-    knobDragT(event, knob, FADE_TIME, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s), (place) => this.turn(knob, place), () => { this.dragging = false; this.render(); });
+    knobDragTravel(event, knob, FADE_TIME, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s), (place) => this.turn(knob, place), () => { this.dragging = false; this.render(); });
   }
 
   /** Turns FADE TIME by the wheel: 1 % a notch. */
@@ -237,7 +237,7 @@ export class P160View {
     const knob = (event.target as HTMLElement).closest<HTMLElement>('.ir-knob[data-ir-mod]');
     if (!knob || !pods.online) return;
     event.preventDefault();
-    const change = wheelT(event, FADE_TIME);
+    const change = wheelTravel(event, FADE_TIME);
     if (change) this.turn(knob, toT(FADE_TIME, pods.of(knob.dataset.irMod!).time_s) + change);
   }
 
@@ -271,7 +271,7 @@ export class P160View {
         const levels = row.dataset.io === 'in1' ? pod.in1_dbfs : row.dataset.io === 'in2' ? pod.in2_dbfs : pod.out_dbfs;
         row.querySelectorAll<HTMLElement>('i').forEach((bar, channel) => {
           const decibels = levels?.[channel] ?? -120;
-          putVar(bar, '--h', barHeight(decibels));
+          putVariable(bar, '--h', barHeight(decibels));
           bar.classList.toggle('hot', decibels > -12 && decibels <= -3);
           bar.classList.toggle('over', decibels > -3);
         });

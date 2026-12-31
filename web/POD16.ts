@@ -15,7 +15,7 @@ import { escapeMarkup } from '../../src/core/escape-markup';
 export const MODES: Mode[] = ['log', 'cross', 'v'];
 /** The FADE TIME knob: CUT (10 milliseconds) … 10 seconds on a logarithmic travel (user, 2026-12-13: "should go all the way to 10 seconds"). Why: index.ts turns it and shows its value. */
 export const FADE_TIME: PanelKnob = {
-  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], d: 11, min: 0.01, max: 10, log: true, step: 0.01, unit: 's',
+  kind: 'knob', key: 'time_s', label: 'FADE TIME', at: [20.3, 45.5], diameter: 11, minimum: 0.01, maximum: 10, log: true, step: 0.01, unit: 's',
   scale: [[0.01, 'CUT'], [0.1, '.1'], [1, '1'], [10, '10SEC']], fmt: (seconds) => (seconds <= 0.011 ? 'CUT' : seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(2)} s`),
 };
 
@@ -26,8 +26,8 @@ export const FADE_TIME: PanelKnob = {
  * trim go left to right there, and top to bottom here. Why: the keys copy the keys of the POD16.
  */
 const keyRow = (key: string, label: string, height: number, colour: 'red' | 'white' | 'black', lamp: string, value?: number, led: 'red' | 'amber' = 'red', diameter = 8): Panel['items'] => [
-  { kind: 'push', key, label, at: [9, height], d: diameter, colour, value },
-  { kind: 'text', at: [22, height], s: label, size: 2.3 },
+  { kind: 'push', key, label, at: [9, height], diameter: diameter, colour, value },
+  { kind: 'text', at: [22, height], text: label, size: 2.3 },
   { kind: 'led', label, at: [34, height], colour: led, meter: lamp },
 ];
 /**
@@ -36,26 +36,26 @@ const keyRow = (key: string, label: string, height: number, colour: 'red' | 'whi
  * one big key with its lamp; the transition keys; FADE TIME; DUCK; the INPUT lamps and keys.
  */
 const POD16_PANEL: Panel = {
-  w: 40.64, top: 128, bottom: 4,
+  width: 40.64, top: 128, bottom: 4,
   items: [
     // INPUT 1 / 2: what each receives, on a red selector (user, 2026-12-06: "actually they should be red selectors"),
     // stacked at the top, the full width
-    { kind: 'html', key: 'in1', at: [20.3, 121], w: 36 },
-    { kind: 'html', key: 'in2', at: [20.3, 107.5], w: 36 },
+    { kind: 'html', key: 'in1', at: [20.3, 121], width: 36 },
+    { kind: 'html', key: 'in2', at: [20.3, 107.5], width: 36 },
     // MANUAL is a wink key, a switch (user, 2026-12-24: "this should be a switch like a wink")
-    { kind: 'html', key: 'manual', at: [14, 91], w: 10 },
-    { kind: 'text', at: [30, 91], s: 'MANUAL', size: 2.3 },
-    { kind: 'text', at: [20.3, 81.5], s: 'TRANSITION', size: 2 },
+    { kind: 'html', key: 'manual', at: [14, 91], width: 10 },
+    { kind: 'text', at: [30, 91], text: 'MANUAL', size: 2.3 },
+    { kind: 'text', at: [20.3, 81.5], text: 'TRANSITION', size: 2 },
     ...keyRow('mode', 'LOG', 75, 'black', 'log', 0, 'red', 7),
     ...keyRow('mode', 'CROSS', 67, 'black', 'cross', 1, 'red', 7),
     ...keyRow('mode', 'V', 59, 'black', 'v', 2, 'red', 7),
     FADE_TIME,
-    { kind: 'text', at: [20.3, 33.5], s: 'FADE TIME', size: 2.2 },
+    { kind: 'text', at: [20.3, 33.5], text: 'FADE TIME', size: 2.2 },
     ...keyRow('duck', 'DUCK', 25.5, 'white', 'duck', undefined, 'amber'),
     { kind: 'led', label: 'INPUT 1 up', at: [10, 18.5], colour: 'red', meter: 'in1' },
     { kind: 'led', label: 'INPUT 2 up', at: [30.6, 18.5], colour: 'red', meter: 'in2' },
-    { kind: 'push', key: 'select', label: 'INPUT 1', at: [10, 9.5], d: 9, colour: 'red', value: 1 },
-    { kind: 'push', key: 'select', label: 'INPUT 2', at: [30.6, 9.5], d: 9, colour: 'red', value: 2 },
+    { kind: 'push', key: 'select', label: 'INPUT 1', at: [10, 9.5], diameter: 9, colour: 'red', value: 1 },
+    { kind: 'push', key: 'select', label: 'INPUT 2', at: [30.6, 9.5], diameter: 9, colour: 'red', value: 2 },
   ],
 };
 
