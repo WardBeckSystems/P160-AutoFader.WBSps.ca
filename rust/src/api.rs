@@ -50,6 +50,9 @@ fn pod_order(id: &str) -> u32 {
 
 /// Makes the device of one POD16. With no state (`None`), the device is idle. Why: `devices` lists the P160 POD16s
 /// before they start.
+///
+/// The first POD16 has a second endpoint, `/api/pods#1`: its parameters are `pods/1/…`, and its id has no number of
+/// its own, so its board on the console found no settings (XTM (Ward-Beck XTM console) #446).
 fn pod_device(id: &str, state: Option<&Pod>) -> wbs_plugin::Device {
     let mut device = wbs_plugin::Device {
         id: id.to_string(),
@@ -59,6 +62,9 @@ fn pod_device(id: &str, state: Option<&Pod>) -> wbs_plugin::Device {
         endpoints: vec![format!("/api/pods#{id}")],
         ..Default::default()
     };
+    if id == "POD16" {
+        device.endpoints.push("/api/pods#1".into());
+    }
     if let Some(pod) = state {
         device.on = pod.stop.is_some();
         device.reads = pod.inputs.iter().chain(std::iter::once(&pod.key)).filter(|flow| !flow.is_empty()).cloned().collect();
@@ -202,6 +208,9 @@ mod tests {
         assert_eq!(devices[2].kind, "pod16");
         assert_eq!(devices[2].writes, ["wbs-pod-pod16-3"]);
         assert_eq!(devices[4].label, "AutoFader 5");
+        // The first one also answers to the number of its parameters (pods/1/…); the others have theirs in the id.
+        assert_eq!(devices[0].endpoints, ["/api/pods#POD16", "/api/pods#1"]);
+        assert_eq!(devices[1].endpoints, ["/api/pods#POD16.2"]);
     }
 
     /// Reads a request from its text.
