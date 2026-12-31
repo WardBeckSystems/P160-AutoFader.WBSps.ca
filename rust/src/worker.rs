@@ -3,18 +3,22 @@
 //! output flow.
 //!
 //! Why a separate file: the audio thread is one job, apart from the API (Application Programming Interface) and the
-//! saved state. Used by: lib.rs (`start`), api.rs (`post`), store.rs (`restore`).
+//! saved state. Used by: lib.rs (`start`), api.rs (`post`), store.rs (`restore`). The opener thread of the POD16
+//! (wbs_rackio opener.rs, clerk.rs) opens and closes the inputs and makes the output, and each buffer stays from pass to
+//! pass, so that a pass opens no file and allocates nothing (WardBeckSystems/WBSps.ca-Site-building-tools#64;
+//! allocation_tests.rs is the proof).
 
+use crate::clerk::PodClerk;
 use crate::law::{advance, gain, FADER_SECONDS, KEY_DECIBELS, KEY_HOLD_SECONDS, SHORTEST_TIME};
-use crate::{out_flow_id, shown_name, Pod, Shared};
+use crate::{Pod, Shared};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wbs_mxl::{engine, MxlFlow};
-use wbs_rackio::block_loop::{self, BlockWorker, Every};
+use wbs_rackio::block_loop::{self, BlockWorker};
 use wbs_rackio::lead::Lead;
+use wbs_rackio::opener::Opener;
 use wbs_rackio::pace::{loud, loud64, Pace, MIXER_REST};
-use wbs_rackio::{lock, peaks_at_rate, Reader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS, RING_SECONDS};
+use wbs_rackio::{hold_peak, lock, peaks_at_rate, real_time, Buffers, HeldReader, MAXIMUM_BLOCK, MAXIMUM_CHANNELS};
 
 /// Starts the worker of a POD16, and stops its old worker first.
 ///
@@ -38,62 +42,42 @@ fn take_over(pod: &Shared) -> Arc<AtomicBool> {
     stop
 }
 
-/// Closes the output flow and clears the meters. Why: `open_output` makes a new flow when the width or the rate
-/// changes.
-fn close_output(pod: &Shared) {
-    let output = {
-        let mut guard = lock(pod);
-        guard.channels = 0;
-        guard.output_peak.clear();
-        guard.input_peak = Default::default();
-        guard.output.take()
-    };
-    if let Some(flow) = output {
-        wbs_mxl::unregister_flow(&flow.flow_id);
-        flow.close();
-    }
+/// The inputs of a POD16: INPUT 1, INPUT 2, then the key of the DUCKER.
+const INPUTS: usize = 3;
+/// The width and the rate of a POD16 that receives nothing. Why: the output is always there.
+const SILENT_OUTPUT: (usize, u32) = (2, 48000);
+
+/// One input. The opener has the name of its flow.
+#[derive(Default)]
+struct Input {
+    reader: Option<HeldReader>,
+    /// The opener thread opens the flow now.
+    is_waiting: bool,
 }
 
-/// One input: its flow id, its reader, and the ring position read to.
-struct Input {
-    source: String,
-    reader: Option<Reader>,
-    cursor: usize,
-}
+/// The block of an input: None with no flow, no channels while the flow opens.
+type Block<'block> = Option<&'block [Vec<f32>]>;
 
 impl Input {
-    /// Gives the samples ready to read (at most MAXIMUM_BLOCK; an input that falls behind skips forward). A lost flow
-    /// closes the reader.
-    ///
-    /// Why: the worker reads only what each input has.
-    fn available(&mut self) -> usize {
-        let Some(reader) = &self.reader else { return 0 };
-        let Some(head) = reader.head() else {
-            self.reader = None;
-            return 0;
-        };
-        let length = reader.ring_length().max(1);
-        let mut available = (head + length - self.cursor) % length;
-        if available > MAXIMUM_BLOCK {
-            self.cursor = (head + length - MAXIMUM_BLOCK) % length;
-            available = MAXIMUM_BLOCK;
-        }
-        available
-    }
-    /// Lets all but the newest `frame_count` frames go. Why: what waited in an input while it was not the clock is old
-    /// audio.
-    fn keep(&mut self, frame_count: usize) {
-        if let Some((head, length)) = self.reader.as_ref().and_then(|reader| reader.head().map(|head| (head, reader.ring_length().max(1)))) {
-            self.cursor = (head + length - frame_count.min(length)) % length;
+    /// Gives the samples ready to read (at most MAXIMUM_BLOCK; an input that falls behind skips forward), or None when no
+    /// flow is open. A flow that opens now counts as an open one with no samples, so that it stays the clock.
+    fn available(&mut self) -> Option<usize> {
+        match &mut self.reader {
+            Some(reader) => Some(reader.available().unwrap_or(0)),
+            None => self.is_waiting.then_some(0),
         }
     }
-    /// Reads `sample_count` samples of each channel and moves the cursor on. Why: the worker mixes these blocks.
-    fn take(&mut self, sample_count: usize) -> Vec<Vec<f32>> {
-        let Some(reader) = &self.reader else { return Vec::new() };
-        let length = reader.ring_length().max(1);
-        let channels = reader.read(self.cursor, sample_count);
-        self.cursor = (self.cursor + sample_count) % length;
-        channels
+    /// Reads what each channel has, at most `frame_count` samples. Why the check first: a read of a flow that its writer
+    /// made again would make its old files again.
+    fn take(&mut self, frame_count: usize) -> Block<'_> {
+        match &mut self.reader {
+            Some(reader) if !reader.is_let_go() => {
+                let ready = reader.available().unwrap_or(0).min(frame_count);
+                Some(reader.read(ready, ready))
+            }
+            Some(_) => None,
+            None => self.is_waiting.then_some(&[]),
+        }
     }
 }
 
@@ -103,11 +87,14 @@ impl Input {
 /// Why: the first open input was the clock. When it was fed by the POD16's own output, the mixer waited for itself
 /// for good (Ward-Beck-Audio-Tap#52).
 fn frames(inputs: &mut [Input], lead: &mut Lead, now: Instant) -> usize {
-    let available: Vec<Option<usize>> = inputs.iter_mut().map(|input| if input.reader.is_some() { Some(input.available()) } else { None }).collect();
+    let ready: [Option<usize>; INPUTS] = std::array::from_fn(|number| inputs.get_mut(number).and_then(Input::available));
     let was = lead.at();
-    let frame_count = lead.frames(&available, MAXIMUM_BLOCK, now);
+    let frame_count = lead.frames(&ready, MAXIMUM_BLOCK, now);
     if let Some(clock) = lead.at().filter(|_| lead.at() != was) {
-        inputs[clock].keep(frame_count);
+        // What waited in the input while it was not the clock is old audio.
+        if let Some(reader) = &mut inputs[clock].reader {
+            reader.keep(frame_count);
+        }
     }
     frame_count
 }
@@ -116,12 +103,13 @@ fn frames(inputs: &mut [Input], lead: &mut Lead, now: Instant) -> usize {
 ///
 /// Why: `pass` (wbs_rackio `BlockWorker`) does one block and comes back, so a test can drive the mix one pass at a time.
 struct Worker {
-    id: String,
+    /// The time now. A test gives its own.
+    now: fn() -> Instant,
     pod: Shared,
     /// INPUT 1, INPUT 2, then the key of the DUCKER (read for its level, never mixed as a program).
-    inputs: Vec<Input>,
-    /// Opens the inputs that are not open, at most once a second.
-    tries: Every,
+    inputs: [Input; INPUTS],
+    /// The thread that opens and closes the inputs, one place for each, and makes the output.
+    opener: Opener,
     /// The last time of the clock for the silence that is written while no input is open.
     quiet: Instant,
     lead: Lead,
@@ -130,96 +118,132 @@ struct Worker {
     /// silent for 4 seconds (Ward-Beck-Audio-Tap#38). Why: four POD16s fed by silent announcer microphones took 4 % of
     /// one core on an idle Tap.
     pace: Pace,
+    /// The block of the output.
+    mixed: Buffers<f64>,
 }
 
 impl Worker {
-    /// Makes the worker of POD16 `id` with the sources that it has now, and no input open yet.
-    fn new(id: &str, pod: &Shared) -> Worker {
-        let (sources, key) = { let guard = lock(pod); (guard.inputs.clone(), guard.key.clone()) };
+    /// Makes the worker of a POD16 with the sources that it has now, and no input open yet.
+    fn new(pod: &Shared, now: fn() -> Instant, mut opener: Opener) -> Worker {
+        {
+            let guard = lock(pod);
+            for (number, source) in guard.inputs.iter().chain([&guard.key]).enumerate() {
+                opener.want(number, source, now());
+            }
+        }
+        opener.ask(); // the error text follows the sources
         Worker {
-            id: id.to_string(),
+            now,
             pod: pod.clone(),
-            inputs: sources.iter().chain(std::iter::once(&key)).map(|source| Input { source: source.clone(), reader: None, cursor: 0 }).collect(),
-            tries: Every::new(Duration::from_secs(1)),
-            quiet: Instant::now(),
-            lead: Lead::new(48000, Instant::now()),
-            lead_rate: 48000,
-            pace: Pace::new(Instant::now(), Duration::from_millis(2), MIXER_REST),
+            inputs: Default::default(),
+            opener,
+            quiet: now(),
+            lead: Lead::new(SILENT_OUTPUT.1, now()),
+            lead_rate: SILENT_OUTPUT.1,
+            pace: Pace::new(now(), Duration::from_millis(2), MIXER_REST),
+            mixed: Buffers::new(MAXIMUM_CHANNELS),
         }
     }
 
-    /// Opens each missing input again, at most once a second, then the output that fits them.
-    fn open_missing(&mut self) {
-        let missing = self.inputs.iter().any(|input| !input.source.is_empty() && input.reader.is_none());
-        if !missing || !self.tries.due(Instant::now()) {
-            return;
-        }
-        let mut problems = Vec::new();
-        for (number, input) in self.inputs.iter_mut().enumerate() {
-            if input.source.is_empty() || input.reader.is_some() {
-                continue;
+    /// Gives the readers of the flows that were made again back, and takes what was opened since the last pass, each from
+    /// its head.
+    fn meet(&mut self) {
+        let Worker { inputs, opener, now, .. } = self;
+        let now = now();
+        for (number, input) in inputs.iter_mut().enumerate() {
+            if let Some(reader) = input.reader.take_if(|reader| reader.is_let_go()) {
+                opener.again(number, reader, now);
             }
-            open_input(&self.pod, number, input, &mut problems);
         }
-        open_output(&self.id, &self.pod, &self.inputs[..2]);
-        lock(&self.pod).error = problems.join("; ");
+        opener.meet(|number, reader| inputs[number].reader.replace(reader));
+        for (number, input) in inputs.iter_mut().enumerate() {
+            input.is_waiting = input.reader.is_none() && opener.is_waiting(number, now);
+        }
+    }
+
+    /// Says which output the POD16 must have: as many channels as the wider input, at the rate of the first open one, and
+    /// asks the opener thread for it when it is another one. With no open input the output stays; the first one of a POD16
+    /// that receives nothing is `SILENT_OUTPUT`.
+    fn want_output(&mut self) {
+        let is_waiting = self.inputs[..2].iter().any(|input| input.is_waiting);
+        let mut open = self.inputs[..2].iter().filter_map(|input| input.reader.as_ref()).map(|reader| (reader.reader().channels(), reader.reader().rate()));
+        let first = open.next();
+        let second = open.next();
+        let mut pod = lock(&self.pod);
+        pod.rates_differ = first.zip(second).is_some_and(|(first, second)| first.1 != second.1);
+        match first {
+            Some((channels, rate)) if !is_waiting => pod.wanted = Some((channels.max(second.map_or(0, |second| second.0)), rate)),
+            None if !is_waiting && pod.output.is_none() => pod.wanted = Some(SILENT_OUTPUT),
+            _ => {}
+        }
+        if !pod.has_wanted_output() {
+            self.opener.ask();
+        }
     }
 
     /// Writes the silence that is due at the rate of the flow, while no input is open. Why: the output is always
     /// there.
     fn write_silence(&mut self) {
-        if lock(&self.pod).output.is_none() {
-            open_silent(&self.id, &self.pod);
-        }
-        let (output, channels, rate) = { let guard = lock(&self.pod); (guard.output.clone(), guard.channels.max(1), guard.rate.max(1)) };
-        let frame_count = (rate as f64 * self.quiet.elapsed().as_secs_f64()) as usize;
+        let mut guard = lock(&self.pod);
+        let (channels, rate) = (guard.channels.max(1), guard.rate.max(1));
+        let now = (self.now)();
+        let frame_count = (rate as f64 * now.saturating_duration_since(self.quiet).as_secs_f64()) as usize;
         if frame_count == 0 {
             return;
         }
         // The part of a frame that is left stays in the clock: else the output slips 50 milliseconds each 15
         // seconds or so.
-        self.quiet = if frame_count < MAXIMUM_BLOCK { self.quiet + Duration::from_secs_f64(frame_count as f64 / rate as f64) } else { Instant::now() };
-        if let Some(flow) = output {
-            wbs_mxl::write_planar(&flow, &vec![vec![0.0f64; frame_count.min(MAXIMUM_BLOCK)]; channels]);
+        self.quiet = if frame_count < MAXIMUM_BLOCK { self.quiet + Duration::from_secs_f64(frame_count as f64 / rate as f64) } else { now };
+        if let Some(flow) = &guard.output {
+            wbs_mxl::write_planar(flow, self.mixed.silent(channels, frame_count.min(MAXIMUM_BLOCK)));
         }
-        let mut guard = lock(&self.pod);
-        guard.output_peak = vec![0.0; channels];
-        guard.input_peak = Default::default();
+        guard.output_peak.clear();
+        guard.output_peak.resize(channels, 0.0);
+        guard.input_peak.iter_mut().for_each(Vec::clear);
     }
 
     /// Gives the frames to mix now from the clock (0: wait). The clock starts again when the rate of the flow changed.
+    /// None are due while the opener thread makes the first output, or the output at another rate.
     fn frames_due(&mut self) -> usize {
-        let rate = lock(&self.pod).rate.max(1);
+        let (rate, wanted) = { let guard = lock(&self.pod); (guard.rate, guard.wanted) };
+        if rate == 0 || wanted.is_some_and(|(_, wanted_rate)| wanted_rate != rate) {
+            return 0;
+        }
         if rate != self.lead_rate {
-            (self.lead, self.lead_rate) = (Lead::new(rate, Instant::now()), rate);
+            (self.lead, self.lead_rate) = (Lead::new(rate, (self.now)()), rate);
         }
-        frames(&mut self.inputs[..2], &mut self.lead, Instant::now())
+        frames(&mut self.inputs[..2], &mut self.lead, (self.now)())
     }
 
-    /// Reads up to `frame_count` frames of each input, and of the key.
-    fn read_blocks(&mut self, frame_count: usize) -> Vec<Vec<Vec<f32>>> {
-        self.inputs
-            .iter_mut()
-            .map(|input| { let available = input.available().min(frame_count); input.take(available) })
-            .collect()
-    }
-
-    /// Follows the DUCKER, mixes the blocks and sets the meters, all under one lock. Gives the output flow and the mix.
-    fn mix(&self, blocks: &[Vec<Vec<f32>>], frame_count: usize) -> (Option<Arc<MxlFlow>>, Vec<Vec<f64>>) {
+    /// Reads up to `frame_count` frames of each input and of the key, follows the DUCKER, mixes, sets the meters and writes
+    /// the output, all under one lock. Gives true when sound comes in (the key too) or goes out, or a fader moves: its ramp
+    /// must run smoothly.
+    ///
+    /// Why the output too: the opener thread takes a flow out under the lock before it closes the flow (clerk.rs). The
+    /// inputs are read before it: a read waits while the Tap sleeps.
+    fn mix(&mut self, frame_count: usize) -> bool {
+        let mut inputs = self.inputs.iter_mut();
+        let blocks: [Block; INPUTS] = std::array::from_fn(|_| inputs.next().and_then(|input| input.take(frame_count)));
         let mut guard = lock(&self.pod);
-        if let Some(key_block) = blocks.get(2) {
-            follow_key(&mut guard, key_block, self.inputs[2].reader.is_some(), frame_count);
+        let pod = &mut *guard;
+        follow_key(pod, blocks[2], frame_count);
+        // Until the opener thread has made the output again at its new width, it goes on at the old one.
+        let mix = self.mixed.silent(pod.channels.max(1), frame_count);
+        fade(pod, &blocks, mix);
+        set_meters(pod, &blocks, mix);
+        if let Some(flow) = &pod.output {
+            wbs_mxl::write_planar(flow, mix);
         }
-        let mix = fade(&mut guard, blocks, frame_count);
-        set_meters(&mut guard, blocks, &mix);
-        (guard.output.clone(), mix)
+        blocks.iter().flatten().any(|block| loud(block)) || loud64(mix) || pod.faders != pod.target() || pod.key_gain < 1.0
     }
 }
 
 impl BlockWorker for Worker {
-    /// Opens what is missing. Why: the sources are taken at the start; `run` makes a new worker when they change.
+    /// Takes what was opened, and says which output it needs. Why: the sources are taken at the start; `run` makes a new
+    /// worker when they change.
     fn rewire(&mut self) {
-        self.open_missing();
+        self.meet();
+        self.want_output();
     }
 
     /// Mixes the block that is due and writes the output, or silence while no input is open. Gives the time to wait
@@ -227,53 +251,29 @@ impl BlockWorker for Worker {
     fn mix_block(&mut self) -> Duration {
         // The clock is an input that runs in real time, else the wall clock. The other input gives what it has; the
         // rest is silence. The key is never the clock.
-        if self.inputs[..2].iter().all(|input| input.reader.is_none()) {
+        if self.inputs[..2].iter().all(|input| input.reader.is_none() && !input.is_waiting) {
             self.write_silence();
-            // Silence only: a pass each 20 milliseconds keeps the output there (an input is looked for each second
-            // above).
+            // Silence only: a pass each 20 milliseconds keeps the output there (the opener thread looks for an input each
+            // second).
             return MIXER_REST;
         }
-        self.quiet = Instant::now();
+        self.quiet = (self.now)();
         let frame_count = self.frames_due();
         if frame_count == 0 {
             return block_loop::wait_without_a_block(&self.pace);
         }
-        let blocks = self.read_blocks(frame_count);
-        let (output, mix) = self.mix(&blocks, frame_count);
-        // Sound in (the key too) or out keeps the short pace; a fader that moves too (its ramp must run smoothly).
-        let moving = { let guard = lock(&self.pod); guard.faders != guard.target() || guard.key_gain < 1.0 };
-        let heard = blocks.iter().any(|block| loud(block)) || loud64(&mix) || moving;
-        if let Some(flow) = output {
-            wbs_mxl::write_planar(&flow, &mix);
-        }
+        let heard = self.mix(frame_count);
         // On the wall clock (no input runs) a pass each 5 milliseconds is enough; at rest one each 20 milliseconds.
-        let wait = self.pace.after(heard, Instant::now());
+        let wait = self.pace.after(heard, (self.now)());
         if wait == MIXER_REST || self.lead.at().is_some() { wait } else { Duration::from_millis(5) }
     }
 }
 
-/// Opens input `number` (0: INPUT 1, 1: INPUT 2, 2: DUCKER) at its head and takes its label, or says in `problems` why
-/// not.
-fn open_input(pod: &Shared, number: usize, input: &mut Input, problems: &mut Vec<String>) {
-    let name = if number == 2 { "DUCKER".to_string() } else { format!("INPUT {}", number + 1) };
-    match Reader::open(&input.source) {
-        Some(reader) if (1..=MAXIMUM_CHANNELS).contains(&reader.channels()) => {
-            input.cursor = reader.head().unwrap_or(0);
-            let mut guard = lock(pod);
-            if number == 2 { guard.key_label = reader.label(); } else { guard.labels[number] = reader.label(); }
-            drop(guard);
-            input.reader = Some(reader);
-        }
-        Some(reader) => problems.push(format!("{name}: {} channels (1 … {MAXIMUM_CHANNELS})", reader.channels())),
-        None => problems.push(format!("{name}: {} not found", input.source)),
-    }
-}
-
 /// The interrupt: a signal on the DUCKER holds the program down for KEY_HOLD_SECONDS.
-fn follow_key(pod: &mut Pod, key_block: &[Vec<f32>], key_open: bool, frame_count: usize) {
+fn follow_key(pod: &mut Pod, key_block: Block, frame_count: usize) {
     let meter_rate = pod.rate.max(1);
     let rate = meter_rate as f64;
-    if key_open {
+    if let Some(key_block) = key_block {
         if !key_block.is_empty() {
             peaks_at_rate(key_block, &mut pod.key_peak, meter_rate);
         }
@@ -286,38 +286,32 @@ fn follow_key(pod: &mut Pod, key_block: &[Vec<f32>], key_open: bool, frame_count
     pod.keyed = pod.key_hold > 0.0;
 }
 
-/// Moves the faders and the gain under the interrupt one sample at a time, and gives the mix of `frame_count` frames.
-fn fade(pod: &mut Pod, blocks: &[Vec<Vec<f32>>], frame_count: usize) -> Vec<Vec<f64>> {
-    let channels = pod.channels.max(1);
+/// Moves the faders and the gain under the interrupt one sample at a time, and adds the inputs into the silent `mix`.
+fn fade(pod: &mut Pod, blocks: &[Block; INPUTS], mix: &mut [Vec<f64>]) {
     let rate = pod.rate.max(1) as f64;
     let time = if pod.fader.is_some() || pod.hands.is_some() { FADER_SECONDS } else { pod.time_seconds.max(SHORTEST_TIME) };
     let (target, step, mode) = (pod.target(), 1.0 / (time * rate), pod.mode);
-    let mut mix = vec![vec![0.0f64; frame_count]; channels];
+    let [first, second, key_block] = blocks.map(Option::unwrap_or_default);
     // The gain of the program under the interrupt: down in CUT, back up in the fade time.
     let (low, down, up) = (gain(mode, 0.5), 1.0 / (SHORTEST_TIME * rate), 1.0 / (pod.time_seconds.max(SHORTEST_TIME) * rate));
     let key_on = pod.keyed;
-    for frame in 0..frame_count {
+    for frame in 0..mix.first().map_or(0, Vec::len) {
         let key_target = if key_on { low } else { 1.0 };
         pod.key_gain = if pod.key_gain > key_target { (pod.key_gain - down).max(key_target) } else { (pod.key_gain + up).min(key_target) };
         let key_gain = pod.key_gain;
         // The faders move one sample towards their targets.
-        let mut faders = pod.faders;
-        advance(mode, &mut faders, target, step);
-        pod.faders = faders;
-        let (first_gain, second_gain) = (gain(mode, faders[0]) * key_gain, gain(mode, faders[1]) * key_gain);
-        for (input, gain) in [(0usize, first_gain), (1, second_gain)] {
+        advance(mode, &mut pod.faders, target, step);
+        let (first_gain, second_gain) = (gain(mode, pod.faders[0]) * key_gain, gain(mode, pod.faders[1]) * key_gain);
+        for (block, gain) in [(first, first_gain), (second, second_gain)] {
             if gain != 0.0 {
-                add_frame(&mut mix, &blocks[input], frame, gain);
+                add_frame(mix, block, frame, gain);
             }
         }
         // The interrupt is added on top, at unity.
         if key_on || key_gain < 1.0 {
-            if let Some(key_block) = blocks.get(2) {
-                add_frame(&mut mix, key_block, frame, 1.0);
-            }
+            add_frame(mix, key_block, frame, 1.0);
         }
     }
-    mix
 }
 
 /// Adds one frame of `block` times `gain` into the channels of `mix` that both have.
@@ -330,76 +324,52 @@ fn add_frame(mix: &mut [Vec<f64>], block: &[Vec<f32>], frame: usize, gain: f64) 
 }
 
 /// Sets the held peaks of the two inputs and of the output.
-fn set_meters(pod: &mut Pod, blocks: &[Vec<Vec<f32>>], mix: &[Vec<f64>]) {
+fn set_meters(pod: &mut Pod, blocks: &[Block; INPUTS], mix: &[Vec<f64>]) {
     let meter_rate = pod.rate.max(1);
-    for (input, block) in blocks.iter().enumerate().take(2) {
-        if !block.is_empty() {
-            peaks_at_rate(block, &mut pod.input_peak[input], meter_rate);
+    for (held, block) in pod.input_peak.iter_mut().zip(blocks) {
+        if let Some(block) = block.filter(|block| !block.is_empty()) {
+            peaks_at_rate(block, held, meter_rate);
         }
     }
-    let single_precision: Vec<Vec<f32>> = mix.iter().map(|channel| channel.iter().map(|sample| *sample as f32).collect()).collect();
-    peaks_at_rate(&single_precision, &mut pod.output_peak, meter_rate);
+    pod.output_peak.resize(mix.len(), 0.0);
+    for (held_peak, channel) in pod.output_peak.iter_mut().zip(mix) {
+        hold_peak(held_peak, channel.iter().map(|sample| *sample as f32), channel.len(), meter_rate);
+    }
 }
 
-/// Runs one POD16 on this thread until `stop`: each pass opens the inputs (again each second while one is missing),
-/// follows the DUCKER, moves the faders one sample at a time, mixes, and writes the output.
+/// Runs one POD16 on this thread until `stop`: each pass takes the inputs that were opened, follows the DUCKER, moves the
+/// faders one sample at a time, mixes, and writes the output.
 ///
 /// Why: the POD16 is a fader between two MXL (Media eXchange Layer) flows. An input that runs in real time is the
 /// clock (`frames`); with no input, the worker writes silence at the rate of the flow, so that the output is always
 /// there. The two steps are those of wbs_rackio `BlockWorker`; the loop is not `block_loop::run`, which would give
-/// this thread real-time priority, and a POD16 runs at ordinary priority.
+/// this thread real-time priority, and a POD16 runs at ordinary priority. It is an audio thread all the same: wbs_mxl
+/// leaves its file work to another thread.
 fn worker(id: &str, pod: &Shared, stop: &AtomicBool) {
-    let mut worker = Worker::new(id, pod);
+    let opener = Opener::start(&format!("open-{id}"), INPUTS, PodClerk::new(id, pod));
+    let mut worker = Worker::new(pod, Instant::now, opener);
+    real_time::declare_audio_thread();
     while !stop.load(Ordering::Acquire) {
         let wait = worker.pass();
         std::thread::sleep(wait);
     }
 }
 
-/// Opens the output of a POD16 that receives nothing: two channels at 48 kilohertz. Why: the output is always there.
-fn open_silent(id: &str, pod: &Shared) {
-    let mxl_engine = engine();
-    let flow = Arc::new(MxlFlow::new(&mxl_engine.shared_memory_base_folder(), &mxl_engine.domain_id(), &out_flow_id(id), &shown_name(id), 48000, 2, 48000 * RING_SECONDS, 256, "rack"));
-    wbs_mxl::register_flow(flow.clone());
-    let mut guard = lock(pod);
-    guard.channels = 2;
-    guard.rate = 48000;
-    guard.output = Some(flow);
-}
+/// The recorded blocks of a run.
+#[cfg(test)]
+#[path = "recording_tests.rs"]
+mod recording_tests;
 
-/// Opens the output of a POD16: as many channels as the wider input, at the rate of the first live input. It keeps
-/// the flow when the width and the rate do not change.
-///
-/// Why: each routing point is any number of channels; a narrower input goes on the first channels of the output.
-fn open_output(id: &str, pod: &Shared, inputs: &[Input]) {
-    let live: Vec<&Reader> = inputs.iter().filter_map(|input| input.reader.as_ref()).collect();
-    let Some(first) = live.first() else { return };
-    let channels = live.iter().map(|reader| reader.channels()).max().unwrap_or(2);
-    let rate = first.rate();
-    if live.iter().any(|reader| reader.rate() != rate) {
-        lock(pod).error = "INPUT 1 and INPUT 2 run at different rates".into();
-    }
-    {
-        let guard = lock(pod);
-        if guard.output.as_ref().is_some_and(|flow| flow.channel_count == channels && flow.sample_rate == rate) {
-            return;
-        }
-    }
-    close_output(pod);
-    let mxl_engine = engine();
-    let label = shown_name(id);
-    let flow = Arc::new(MxlFlow::new(&mxl_engine.shared_memory_base_folder(), &mxl_engine.domain_id(), &out_flow_id(id), &label, rate, channels, rate as usize * RING_SECONDS, 256, "rack"));
-    wbs_mxl::register_flow(flow.clone());
-    wbs_log::information("pods", &format!("{id}: writing {} ({channels} ch, {rate} Hz)", flow.flow_id));
-    let mut guard = lock(pod);
-    guard.channels = channels;
-    guard.rate = rate;
-    guard.output = Some(flow);
-}
+/// The proof that a warm pass allocates nothing and opens no file, and what comes later.
+#[cfg(test)]
+#[path = "allocation_tests.rs"]
+mod allocation_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wbs_mxl::{engine, MxlFlow};
+    use wbs_rackio::Reader;
 
     /// Two requests at the same moment stop each worker but the last.
     #[test]
@@ -424,7 +394,7 @@ mod tests {
             flow
         };
         let (output, source) = (flow("out"), flow("src"));
-        let mut inputs: Vec<Input> = [&output, &source].iter().map(|flow| Input { source: flow.flow_id.clone(), reader: Some(Reader::Own((*flow).clone())), cursor: 0 }).collect();
+        let mut inputs: Vec<Input> = [&output, &source].iter().map(|flow| Input { reader: HeldReader::new(Reader::Own((*flow).clone())), is_waiting: false }).collect();
         let start = Instant::now();
         let mut lead = Lead::new(48000, start);
         let mut all = 0;
@@ -435,8 +405,7 @@ mod tests {
             }
             let frame_count = frames(&mut inputs, &mut lead, start + Duration::from_millis(5 * step));
             for input in inputs.iter_mut() {
-                let available = input.available().min(frame_count);
-                input.cursor = (input.cursor + available) % 480_000;
+                input.take(frame_count);
             }
             if frame_count > 0 {
                 wbs_mxl::write_planar(&output, &[vec![0.0; frame_count]]);
@@ -464,10 +433,14 @@ mod tests {
         let (first, second) = (source("wbs-p160-test-first"), source("wbs-p160-test-second"));
         let shared = crate::pod("POD16.99").unwrap();
         lock(&shared).inputs = [first.flow_id.clone(), second.flow_id.clone()];
-        let mut worker = Worker::new("POD16.99", &shared);
-        // A clock from the future gives no frames: the first pass only opens the inputs and the output.
+        let mut worker = Worker::new(&shared, Instant::now, Opener::new(INPUTS));
+        // A clock from the future gives no frames: the first passes only take the inputs and the output.
         worker.lead = Lead::new(48000, Instant::now() + Duration::from_secs(60));
-        worker.pass();
+        let mut clerk = PodClerk::new("POD16.99", &shared);
+        for _look in 0..3 {
+            worker.pass();
+            worker.opener.desk().look(Instant::now(), &mut clerk);
+        }
         let output = lock(&shared).output.clone().unwrap();
         output.birth();
         output.set_clock_locked(false);

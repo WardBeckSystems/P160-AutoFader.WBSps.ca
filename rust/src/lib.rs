@@ -35,7 +35,8 @@
 //! ```
 //! The ids are POD16, POD16.2 … POD16.99. The Tap keeps them in pods.json next to the log.
 //!
-//! Files: this file holds the POD16 state and the ids. law.rs has the fade laws. worker.rs is the audio thread.
+//! Files: this file holds the POD16 state and the ids. law.rs has the fade laws. worker.rs is the audio thread, and
+//! clerk.rs its work with files, on another thread.
 //! api.rs answers /api/pods. store.rs keeps pods.json. plugin.rs plugs it all into the Tap.
 //!
 //! # Build with it
@@ -56,6 +57,7 @@
 //! ```
 
 mod api;
+mod clerk;
 mod law;
 mod plugin;
 mod store;
@@ -70,6 +72,11 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use wbs_mxl::MxlFlow;
 use wbs_rackio::lock;
+
+/// Gives an empty list of held peaks with room for the widest flow. Why: the audio thread then never makes it longer.
+fn room_for_peaks() -> Vec<f32> {
+    Vec::with_capacity(wbs_rackio::MAXIMUM_CHANNELS)
+}
 
 /// The state of one POD16: its inputs, its keys, the fade, the DUCKER, the output flow and the meters.
 ///
@@ -108,6 +115,11 @@ struct Pod {
     channels: usize,
     rate: u32,
     output: Option<Arc<MxlFlow>>,
+    /// The channels and the rate that the output must have. The worker says it, and the opener thread makes the flow
+    /// (clerk.rs). None: no input was looked for yet.
+    wanted: Option<(usize, u32)>,
+    /// INPUT 1 and INPUT 2 run at different rates.
+    rates_differ: bool,
     input_peak: [Vec<f32>; 2],
     output_peak: Vec<f32>,
     error: String,
@@ -129,7 +141,7 @@ impl Pod {
             key_label: String::new(),
             keyed: false,
             key_hold: 0.0,
-            key_peak: Vec::new(),
+            key_peak: room_for_peaks(),
             key_gain: 1.0,
             fader: None,
             hands: None,
@@ -138,8 +150,10 @@ impl Pod {
             channels: 0,
             rate: 0,
             output: None,
-            input_peak: Default::default(),
-            output_peak: Vec::new(),
+            wanted: None,
+            rates_differ: false,
+            input_peak: [room_for_peaks(), room_for_peaks()],
+            output_peak: room_for_peaks(),
             error: String::new(),
             stop: None,
         }
@@ -162,6 +176,11 @@ impl Pod {
             "out_flow": self.output.as_ref().map(|flow| flow.flow_id.clone()), "out_label": self.output.as_ref().map(|flow| flow.label.clone()),
             "in1_dbfs": decibels(&self.input_peak[0]), "in2_dbfs": decibels(&self.input_peak[1]), "out_dbfs": decibels(&self.output_peak), "error": self.error,
         })
+    }
+
+    /// Tells if the output has the width and the rate that the worker wants.
+    fn has_wanted_output(&self) -> bool {
+        self.wanted.is_none() || self.output.as_ref().map(|flow| (flow.channel_count, flow.sample_rate)) == self.wanted
     }
 
     /// Gives the targets of the two faders: from the side fader while a hand is on it, else from the INPUT keys and
