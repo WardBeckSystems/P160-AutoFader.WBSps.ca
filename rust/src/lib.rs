@@ -81,6 +81,7 @@ fn room_for_peaks() -> Vec<f32> {
 /// The state of one POD16: its inputs, its keys, the fade, the DUCKER, the output flow and the meters.
 ///
 /// Why: the API, the worker and the store share this state under the lock of the POD16.
+#[derive(Clone)]
 struct Pod {
     /// The flow ids of INPUT 1 and INPUT 2 ("" = none).
     inputs: [String; 2],
@@ -225,6 +226,12 @@ fn pod(id: &str) -> Result<Shared, String> {
         return Err(format!("no POD16 '{id}' (POD16, POD16.2 … POD16.99)"));
     }
     Ok(lock(state()).entry(id.to_string()).or_insert_with(|| Arc::new(Mutex::new(Pod::new()))).clone())
+}
+
+/// Gives each POD16 made so far with its id. Why: whoever goes through them waits for the lock of each one, and must not hold
+/// the map's meanwhile.
+fn all_pods() -> Vec<(String, Shared)> {
+    lock(state()).iter().map(|(id, shared)| (id.clone(), shared.clone())).collect()
 }
 
 /// The POD16s of the P160 (the XTM's P160 tab: POD16, POD16.2 … POD16.5). Each runs and transmits from the start.

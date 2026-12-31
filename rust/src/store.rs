@@ -5,10 +5,11 @@
 
 use crate::law::{Mode, LONGEST_TIME, SHORTEST_TIME};
 use crate::worker::run;
-use crate::{pod, state};
+use crate::{all_pods, pod};
 use wbs_rackio::lock;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 /// Gives the path of pods.json, next to the log of the Tap. Why: the POD16s stay with the other Tap state.
 fn file() -> PathBuf {
@@ -19,12 +20,14 @@ fn file() -> PathBuf {
 ///
 /// Why: the POD16s must come back as they were after a restart of the Tap.
 pub(crate) fn save() {
-    let all = lock(state());
-    let saved: Map<String, Value> = all
-        .iter()
+    // One save at a time, so that the file has the last change; no other route waits for the file.
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _one = lock(&SAVING);
+    let saved: Map<String, Value> = all_pods()
+        .into_iter()
         .map(|(id, shared)| {
-            let pod = lock(shared);
-            (id.clone(), json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds}))
+            let pod = lock(&shared).clone();
+            (id, json!({"in1": pod.inputs[0], "in2": pod.inputs[1], "duck_in": pod.key, "mode": pod.mode.name(), "manual": pod.manual, "select": pod.select, "duck": pod.duck, "time_s": pod.time_seconds}))
         })
         .collect();
     let path = file();
