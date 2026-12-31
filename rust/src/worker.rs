@@ -452,6 +452,8 @@ mod tests {
     fn a_pass_writes_every_sample_of_the_fade() {
         const FRAMES: usize = 480;
         let source = |id: &str| {
+            // The rings of a test are in a folder of its own (wbs_log::test_folder), not in one that two programs share.
+            std::env::remove_var("WBS_SHM_BASE");
             let media = engine();
             let flow = Arc::new(MxlFlow::new(&media.shared_memory_base_folder(), &media.domain_id(), id, id, 48000, 1, 480_000, 256, "rack"));
             flow.birth();
