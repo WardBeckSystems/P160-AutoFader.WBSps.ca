@@ -63,6 +63,112 @@ of silence at 48 kHz).
 At the start, an empty input of POD16 … POD16.4 gets two M7886 announcers (POD16: 1 + 2, POD16.2: 3 + 4 …;
 `wbs-coms-mic<n>`). An input that the user picked stays as picked.
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+### POD16 AutoFader
+
+#### What it is for
+
+The AutoFader changes from one source to another for you, with the same fade each time. Use it for a change between two studios, or to bring a voice over music.
+
+#### How it works
+
+The two inputs go through two gains to one output. A push on an INPUT key moves the gains in the FADE TIME, along the curve that LOG, CROSS or V sets. The output is the flow AutoFader of this module, as wide as the widest input. The two inputs must have the same sample rate. The Audio Tap makes the fade. The bucket has five AutoFaders, each with a fader module.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **INPUT 1 screen** | Selects the flow of input 1. |
+| 2 | **INPUT 2 screen** | Selects the flow of input 2. |
+| 3 | **MANUAL** | Lets the INPUT keys and DUCK work. When it is out, those keys are locked. It starts in. |
+| 4 | **LOG, CROSS, V** | Select the shape of the fade. LOG is a cross fade in even dB steps, and CROSS is one in even voltage steps. V takes the first source out before the second comes in. LOG is the start. |
+| 5 | **FADE TIME** | Sets the time of the fade, from CUT (10 ms) to 10 s. It starts at 1 s. |
+| 6 | **DUCK** | Brings the other input fully up over the input on the air, which goes down part of the way. This is 24 dB in LOG and V, and 6 dB in CROSS. Push it again to go back. |
+| 7 | **INPUT lamps** | Light while that input is up. |
+| 8 | **INPUT 1 and INPUT 2 keys** | Start the fade to that input. INPUT 1 is on at the start. |
+| 9 | **Output name** | In the drawer under the bottom screw. Shows the name of the output flow, or an error. |
+
+#### How to change from studio 1 to studio 2
+
+1. Pick studio 1 at the INPUT 1 screen and studio 2 at the INPUT 2 screen.
+2. Push LOG.
+3. Turn FADE TIME to 2 s.
+4. Push the red INPUT 2 key when the change must start.
+
+**Result:** The sound goes over to studio 2 in 2 s, and the INPUT 2 lamp is lit.
+
+#### How to talk over music
+
+1. Pick the music at input 1 and the voice at input 2.
+2. Push INPUT 1: the music plays.
+3. Push DUCK and talk.
+4. Push DUCK again at the end.
+
+**Result:** The music goes down under the voice and comes back after it.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The INPUT keys do nothing. | MANUAL is out, and the keys are locked. | Push MANUAL until it is in. |
+| The output has an error, or one input is silent. | The two inputs have different sample rates. | Pick two flows with the same rate. |
+| The change makes a hole in the sound. | V is selected: the first source goes out before the second comes in. | Push LOG or CROSS. |
+
+#### Good to know
+
+- Some inputs that nobody set start with a flow of the COMS announcers. Pick your own flow in their place.
+
+### POD16 AutoFader Faders
+
+#### What it is for
+
+This module has the two faders of the AutoFader beside it. Use it when you want to do the change by hand, or to stop between the two sources. It also holds the ducker.
+
+#### How it works
+
+Fader 1 is the gain of INPUT 1, and fader 2 is the gain of INPUT 2. With MANUAL in, your hand moves a ghost of the fader. When you let go, the fader goes to that place in the FADE TIME. With MANUAL out, the fader follows your hand. An INPUT key, DUCK or a double-click gives the two faders back to the AutoFader.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Fader 1** | Sets the gain of INPUT 1, from off at the bottom to 15 dB of gain at the top. Unity gain is at the −15 mark, the long line. |
+| 2 | **Fader 2** | Does the same for INPUT 2. |
+| 3 | **Tape** | Holds the name of the pair. Click it to write. |
+| 4 | **DUCKER** | In the drawer under the bottom screw. Selects a flow that interrupts the programme. While it is over −40 dBFS, the programme goes down half way. It comes back in the FADE TIME. |
+| 5 | **Level bars** | In the drawer under the bottom screw. Show INPUT 1, INPUT 2 and OUTPUT. They are amber over −12 dBFS and red over −3 dBFS. |
+
+#### How to mix the two sources by hand
+
+1. Push MANUAL on the AutoFader until it is out.
+2. Control + click fader 1 for unity.
+3. Raise fader 2 to the level that you want.
+4. Push MANUAL in again when the mix is correct.
+
+**Result:** The two sources play together at the levels of the two faders.
+
+#### How to let an announcement interrupt the programme
+
+1. Push the bottom screw.
+2. Pick the flow of the announcement at DUCKER.
+3. Talk into it and look at the OUTPUT bar.
+4. Push the screw again.
+
+**Result:** The programme goes down while the announcement talks, and comes back half a second after it.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The fader does not follow the hand at once. | MANUAL is in: the fader glides in the FADE TIME after you let go. | Push MANUAL out for direct control, or turn FADE TIME to CUT. |
+| The faders move back when you push an INPUT key. | The key gives the faders back to the AutoFader. | Do not use the INPUT keys while you mix by hand. |
+| The programme is always low. | The DUCKER flow has noise over −40 dBFS. | Take the flow out of the DUCKER list, or make it quieter. |
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->

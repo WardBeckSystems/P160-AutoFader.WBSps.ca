@@ -1,0 +1,192 @@
+{
+  "modules": [
+    {
+      "model": "POD16",
+      "name": "AutoFader",
+      "purpose": "The AutoFader changes from one source to another for you, with the same fade each time. Use it for a change between two studios, or to bring a voice over music.",
+      "works": "The two inputs go through two gains to one output. A push on an INPUT key moves the gains in the FADE TIME, along the curve that LOG, CROSS or V sets. The output is the flow AutoFader of this module, as wide as the widest input. The two inputs must have the same sample rate. The Audio Tap makes the fade. The bucket has five AutoFaders, each with a fader module.",
+      "controls": [
+        {
+          "name": "INPUT 1 screen",
+          "does": "Selects the flow of input 1.",
+          "match": [
+            "[data-pod-in=\"in1\"]",
+            "POD16 INPUT 1 receives"
+          ]
+        },
+        {
+          "name": "INPUT 2 screen",
+          "does": "Selects the flow of input 2.",
+          "match": [
+            "[data-pod-in=\"in2\"]",
+            "POD16 INPUT 2 receives"
+          ]
+        },
+        {
+          "name": "MANUAL",
+          "does": "Lets the INPUT keys and DUCK work. When it is out, those keys are locked. It starts in."
+        },
+        {
+          "name": "LOG, CROSS, V",
+          "does": "Select the shape of the fade. LOG is a cross fade in even dB steps, and CROSS is one in even voltage steps. V takes the first source out before the second comes in. LOG is the start.",
+          "match": [
+            "[data-ir-key=\"mode\"]"
+          ]
+        },
+        {
+          "name": "FADE TIME",
+          "does": "Sets the time of the fade, from CUT (10 ms) to 10 s. It starts at 1 s.",
+          "match": [
+            "[data-ir-key=\"time_s\"]"
+          ]
+        },
+        {
+          "name": "DUCK",
+          "does": "Brings the other input fully up over the input on the air, which goes down part of the way. This is 24 dB in LOG and V, and 6 dB in CROSS. Push it again to go back.",
+          "match": [
+            "[data-ir-key=\"duck\"]"
+          ]
+        },
+        {
+          "name": "INPUT lamps",
+          "does": "Light while that input is up.",
+          "match": [
+            "[data-ir-lamp=\"in1\"], [data-ir-lamp=\"in2\"]"
+          ]
+        },
+        {
+          "name": "INPUT 1 and INPUT 2 keys",
+          "does": "Start the fade to that input. INPUT 1 is on at the start.",
+          "match": [
+            "[data-ir-key=\"select\"]"
+          ]
+        },
+        {
+          "name": "Output name",
+          "where": "In the drawer under the bottom screw",
+          "does": "Shows the name of the output flow, or an error."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "change from studio 1 to studio 2",
+          "steps": [
+            "Pick studio 1 at the INPUT 1 screen and studio 2 at the INPUT 2 screen.",
+            "Push LOG.",
+            "Turn FADE TIME to 2 s.",
+            "Push the red INPUT 2 key when the change must start."
+          ],
+          "result": "The sound goes over to studio 2 in 2 s, and the INPUT 2 lamp is lit."
+        },
+        {
+          "title": "talk over music",
+          "steps": [
+            "Pick the music at input 1 and the voice at input 2.",
+            "Push INPUT 1: the music plays.",
+            "Push DUCK and talk.",
+            "Push DUCK again at the end."
+          ],
+          "result": "The music goes down under the voice and comes back after it."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The INPUT keys do nothing.",
+          "cause": "MANUAL is out, and the keys are locked.",
+          "remedy": "Push MANUAL until it is in."
+        },
+        {
+          "sign": "The output has an error, or one input is silent.",
+          "cause": "The two inputs have different sample rates.",
+          "remedy": "Pick two flows with the same rate."
+        },
+        {
+          "sign": "The change makes a hole in the sound.",
+          "cause": "V is selected: the first source goes out before the second comes in.",
+          "remedy": "Push LOG or CROSS."
+        }
+      ],
+      "notes": [
+        "Some inputs that nobody set start with a flow of the COMS announcers. Pick your own flow in their place."
+      ]
+    },
+    {
+      "model": "POD16",
+      "name": "AutoFader Faders",
+      "purpose": "This module has the two faders of the AutoFader beside it. Use it when you want to do the change by hand, or to stop between the two sources. It also holds the ducker.",
+      "works": "Fader 1 is the gain of INPUT 1, and fader 2 is the gain of INPUT 2. With MANUAL in, your hand moves a ghost of the fader. When you let go, the fader goes to that place in the FADE TIME. With MANUAL out, the fader follows your hand. An INPUT key, DUCK or a double-click gives the two faders back to the AutoFader.",
+      "controls": [
+        {
+          "name": "Fader 1",
+          "does": "Sets the gain of INPUT 1, from off at the bottom to 15 dB of gain at the top. Unity gain is at the −15 mark, the long line.",
+          "match": [
+            "[data-pod-fader-k=\"0\"]"
+          ]
+        },
+        {
+          "name": "Fader 2",
+          "does": "Does the same for INPUT 2.",
+          "match": [
+            "[data-pod-fader-k=\"1\"]"
+          ]
+        },
+        {
+          "name": "Tape",
+          "does": "Holds the name of the pair. Click it to write.",
+          "match": [
+            ".p160-tape"
+          ]
+        },
+        {
+          "name": "DUCKER",
+          "where": "In the drawer under the bottom screw",
+          "does": "Selects a flow that interrupts the programme. While it is over −40 dBFS, the programme goes down half way. It comes back in the FADE TIME."
+        },
+        {
+          "name": "Level bars",
+          "where": "In the drawer under the bottom screw",
+          "does": "Show INPUT 1, INPUT 2 and OUTPUT. They are amber over −12 dBFS and red over −3 dBFS."
+        }
+      ],
+      "tasks": [
+        {
+          "title": "mix the two sources by hand",
+          "steps": [
+            "Push MANUAL on the AutoFader until it is out.",
+            "Control + click fader 1 for unity.",
+            "Raise fader 2 to the level that you want.",
+            "Push MANUAL in again when the mix is correct."
+          ],
+          "result": "The two sources play together at the levels of the two faders."
+        },
+        {
+          "title": "let an announcement interrupt the programme",
+          "steps": [
+            "Push the bottom screw.",
+            "Pick the flow of the announcement at DUCKER.",
+            "Talk into it and look at the OUTPUT bar.",
+            "Push the screw again."
+          ],
+          "result": "The programme goes down while the announcement talks, and comes back half a second after it."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The fader does not follow the hand at once.",
+          "cause": "MANUAL is in: the fader glides in the FADE TIME after you let go.",
+          "remedy": "Push MANUAL out for direct control, or turn FADE TIME to CUT."
+        },
+        {
+          "sign": "The faders move back when you push an INPUT key.",
+          "cause": "The key gives the faders back to the AutoFader.",
+          "remedy": "Do not use the INPUT keys while you mix by hand."
+        },
+        {
+          "sign": "The programme is always low.",
+          "cause": "The DUCKER flow has noise over −40 dBFS.",
+          "remedy": "Take the flow out of the DUCKER list, or make it quieter."
+        }
+      ]
+    }
+  ]
+}
