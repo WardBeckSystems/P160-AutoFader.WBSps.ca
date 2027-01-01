@@ -6,84 +6,84 @@
    "unit": "api",
    "status": "skipped",
    "why": "--no-api",
-   "date": "2027-01-01T01:31:07Z",
-   "fingerprint": "039322c6d84ff3479e3d762573f0831779bea92e4a656fe4475bd8d0bea58a39",
-   "shellCommit": "c009eb7cd55048a3ec6a1345b0fde4be4d57ea36",
-   "moduleCommit": "6005f51587d23154b06d728fb1afbcd663374ee3",
+   "date": "2027-01-01T20:11:13Z",
+   "fingerprint": "3213ffbfa93c2a46fd0e74170c7b4b6ef7524c133d2e1a93aace236a20349f4d",
+   "shellCommit": "c5c63c4873e283a608cbfbb234713e2d4c1c6112",
+   "moduleCommit": "8af6def6d53973229a1ea335725aa2e33cf49e92",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "4256cbe9dba3"
+   "dependencies": "e14383172451"
   },
   "checks": {
    "format": 1,
    "unit": "checks",
    "status": "skipped",
    "why": "none listed",
-   "date": "2027-01-01T01:49:29Z",
-   "fingerprint": "039322c6d84ff3479e3d762573f0831779bea92e4a656fe4475bd8d0bea58a39",
-   "shellCommit": "c009eb7cd55048a3ec6a1345b0fde4be4d57ea36",
-   "moduleCommit": "6005f51587d23154b06d728fb1afbcd663374ee3",
+   "date": "2027-01-01T20:11:13Z",
+   "fingerprint": "3213ffbfa93c2a46fd0e74170c7b4b6ef7524c133d2e1a93aace236a20349f4d",
+   "shellCommit": "c5c63c4873e283a608cbfbb234713e2d4c1c6112",
+   "moduleCommit": "8af6def6d53973229a1ea335725aa2e33cf49e92",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "4256cbe9dba3"
+   "dependencies": "e14383172451"
   },
   "golden": {
    "format": 1,
    "unit": "golden",
    "status": "pass",
    "why": "1 view(s) as stored",
-   "date": "2027-01-01T01:49:29Z",
-   "fingerprint": "039322c6d84ff3479e3d762573f0831779bea92e4a656fe4475bd8d0bea58a39",
-   "shellCommit": "c009eb7cd55048a3ec6a1345b0fde4be4d57ea36",
-   "moduleCommit": "6005f51587d23154b06d728fb1afbcd663374ee3",
+   "date": "2027-01-01T20:11:13Z",
+   "fingerprint": "3213ffbfa93c2a46fd0e74170c7b4b6ef7524c133d2e1a93aace236a20349f4d",
+   "shellCommit": "c5c63c4873e283a608cbfbb234713e2d4c1c6112",
+   "moduleCommit": "8af6def6d53973229a1ea335725aa2e33cf49e92",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "4256cbe9dba3"
+   "dependencies": "e14383172451"
   },
   "links": {
    "format": 1,
    "unit": "links",
    "status": "pass",
    "why": "5 pages (built-in check: relative paths; no anchors, no outside hosts)",
-   "date": "2027-01-01T01:49:29Z",
-   "fingerprint": "039322c6d84ff3479e3d762573f0831779bea92e4a656fe4475bd8d0bea58a39",
-   "shellCommit": "c009eb7cd55048a3ec6a1345b0fde4be4d57ea36",
-   "moduleCommit": "6005f51587d23154b06d728fb1afbcd663374ee3",
+   "date": "2027-01-01T20:11:13Z",
+   "fingerprint": "3213ffbfa93c2a46fd0e74170c7b4b6ef7524c133d2e1a93aace236a20349f4d",
+   "shellCommit": "c5c63c4873e283a608cbfbb234713e2d4c1c6112",
+   "moduleCommit": "8af6def6d53973229a1ea335725aa2e33cf49e92",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "4256cbe9dba3"
+   "dependencies": "e14383172451"
   },
   "rust": {
    "format": 1,
    "unit": "rust",
    "status": "skipped",
    "why": "--no-rust",
-   "date": "2027-01-01T01:31:07Z",
-   "fingerprint": "039322c6d84ff3479e3d762573f0831779bea92e4a656fe4475bd8d0bea58a39",
-   "shellCommit": "c009eb7cd55048a3ec6a1345b0fde4be4d57ea36",
-   "moduleCommit": "6005f51587d23154b06d728fb1afbcd663374ee3",
+   "date": "2027-01-01T20:11:13Z",
+   "fingerprint": "3213ffbfa93c2a46fd0e74170c7b4b6ef7524c133d2e1a93aace236a20349f4d",
+   "shellCommit": "c5c63c4873e283a608cbfbb234713e2d4c1c6112",
+   "moduleCommit": "8af6def6d53973229a1ea335725aa2e33cf49e92",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "4256cbe9dba3"
+   "dependencies": "e14383172451"
   }
  },
  "sets": {
-  "4256cbe9dba3": [
+  "e14383172451": [
    "SUB MODULE - P160.WBSps.ca/.github/complexity-baseline.json",
    "SUB MODULE - P160.WBSps.ca/.github/workflows/complexity.yml",
    "SUB MODULE - P160.WBSps.ca/.github/workflows/links.yml",
@@ -116,6 +116,7 @@
    "SUB MODULE - P160.WBSps.ca/rust/src/plugin.rs",
    "SUB MODULE - P160.WBSps.ca/rust/src/recording_tests.rs",
    "SUB MODULE - P160.WBSps.ca/rust/src/store.rs",
+   "SUB MODULE - P160.WBSps.ca/rust/src/timing.rs",
    "SUB MODULE - P160.WBSps.ca/rust/src/worker.rs",
    "SUB MODULE - P160.WBSps.ca/rust/tests/golden/recorded-blocks.json",
    "SUB MODULE - P160.WBSps.ca/test/golden/p160.json",
